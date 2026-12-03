@@ -1,14 +1,21 @@
 package spotter;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.BiPredicate;
 
 public class ProfileManager
 {
     private final LinkedQueue<UserProfile> profileQueue;
     private final Set<Integer> seenProfileIds;
     private final UserProfile currentUser;
+    private final BiPredicate<UserProfile, UserProfile> locationFilter;
     
     public ProfileManager(UserProfile currentUser)
+    {
+        this(currentUser, (user, candidate) -> true);
+    }
+
+    ProfileManager(UserProfile currentUser, BiPredicate<UserProfile, UserProfile> locationFilter)
     {
         if (currentUser == null)
         {
@@ -16,6 +23,7 @@ public class ProfileManager
         }
         
         this.currentUser = currentUser;
+        this.locationFilter = locationFilter;
         profileQueue = new LinkedQueue<>();
         seenProfileIds = new HashSet<>();
     }
@@ -44,7 +52,7 @@ public class ProfileManager
             }
         }
 
-        if (!sharedInterest)
+        if (!sharedInterest || !locationFilter.test(currentUser, profile))
         {
             return false;
         }
@@ -54,6 +62,16 @@ public class ProfileManager
         return true;
      }
     
+    UserProfile getCurrentUser()
+    {
+        return currentUser;
+    }
+
+    ProfileManager forUser(UserProfile user)
+    {
+        return new ProfileManager(user, locationFilter);
+    }
+
     public UserProfile getNextProfile()
     {
         if (profileQueue.isEmpty())

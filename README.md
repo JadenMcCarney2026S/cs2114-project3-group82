@@ -180,13 +180,13 @@ window for Alice and one for Bob. In **Discovery**, like Bob in Alice's
 window and like Alice in Bob's window. Open **Messages**, select the resulting
 match in both windows, then send a message from either window. The message
 appears in both conversations automatically.
-**Like** and **Pass** briefly cover the profile card with **LIKED!** or
-**PASSED…**. The panel slides away to reveal the next profile. Add
+Use the heart and X controls, or drag the photo right or left. The discovery
+card shows a **LIKE** or **NOPE** stamp before advancing. Add
 `-Dspotter.reduceMotion=true` before `-cp` in the Swing launch command to
 keep the feedback stationary.
 Switching either window to Carol clears the open conversation. Both windows
 share the same in-memory demo state within one Java process.
-Open **Shared workout** to use the full-width routine panel. Choose a mutual
+Open **Profile**, then **Shared workout**, to use the routine panel. Choose a mutual
 match, enter an exercise
 name, sets, repetitions, and weight in pounds, then choose **Add exercise**.
 Both participants can read the routine. Enter 0 lb for bodyweight exercises.
@@ -198,6 +198,18 @@ without a photo use their initial.
 
 SpotterApp.createSessions is shared by console and desktop launchers; each new
 launch starts fresh in-memory state. The original console remains available.
+
+For the Swing distance demo, run:
+
+```sh
+java -cp "$CONSOLE_OUT" spotter.SpotterSwingView --nearby
+```
+
+In Alice's Discovery window, Bob and Carol appear in order. Pass both to
+reach the empty queue. Dave also likes Running, but his sample gym is outside
+the 2 km radius. To demonstrate a mutual match, start a fresh demo and have
+Alice and Bob like each other. The four demo gyms use illustrative coordinates.
+In this mode, new demo profiles choose from those four gyms.
 
 ### Run Spotter on an Android emulator
 

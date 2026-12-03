@@ -7,6 +7,39 @@ import java.util.Scanner;
 
 public class SpotterApp
 {
+    static final int NEARBY_RADIUS_KM = 2;
+
+    private record GymPoint(double eastKm, double northKm) { }
+
+    // Illustrative coordinates for the demo, in kilometers from a common origin.
+    private static final Map<String, GymPoint> DEMO_GYMS = Map.of(
+        "McComas Hall", new GymPoint(0, 0),
+        "War Memorial Hall", new GymPoint(0.6, 0.3),
+        "Blacksburg Aquatic Center", new GymPoint(1.2, 1.6),
+        "Blacksburg Health & Fitness at The Weight Club", new GymPoint(3.5, 0.8));
+
+    static String[] nearbyGymNames()
+    {
+        return DEMO_GYMS.keySet().stream().sorted().toArray(String[]::new);
+    }
+
+    private static boolean nearby(UserProfile user, UserProfile candidate)
+    {
+        return demoDistanceKm(user, candidate) <= NEARBY_RADIUS_KM;
+    }
+
+    static double demoDistanceKm(UserProfile user, UserProfile candidate)
+    {
+        GymPoint origin = DEMO_GYMS.get(user.getGym());
+        GymPoint destination = DEMO_GYMS.get(candidate.getGym());
+        if (origin == null || destination == null)
+        {
+            return Double.NaN;
+        }
+        return Math.hypot(origin.eastKm() - destination.eastKm(),
+            origin.northKm() - destination.northKm());
+    }
+
     public static void main(String[] args)
     {
         Map<Integer, MainLogic> sessions = createSessions();
@@ -27,6 +60,16 @@ public class SpotterApp
 
     static Map<Integer, MainLogic> createSessions()
     {
+        return createSessions(false);
+    }
+
+    static Map<Integer, MainLogic> createNearbySessions()
+    {
+        return createSessions(true);
+    }
+
+    private static Map<Integer, MainLogic> createSessions(boolean nearby)
+    {
         List<UserProfile> users = List.of(
             new UserProfile(1, "Alice", 20, Map.of("Running", "Beginner"),
                 "Build endurance", "McComas Hall", "Morning", "Looking for a steady workout partner."),
@@ -42,7 +85,9 @@ public class SpotterApp
         Map<Integer, MainLogic> sessions = new LinkedHashMap<>();
         for (UserProfile user : users)
         {
-            MainLogic model = new MainLogic(user, chat, workouts);
+            ProfileManager profiles = nearby
+                ? new ProfileManager(user, SpotterApp::nearby) : new ProfileManager(user);
+            MainLogic model = new MainLogic(profiles, chat, workouts);
             for (UserProfile candidate : users)
             {
                 model.addProfile(candidate);
@@ -72,6 +117,10 @@ public class SpotterApp
             {"Return to Alice's existing session", "user 1"},
             {"Alice can also see the match", "matches"},
             {"Alice reads Bob's exercise", "workout 2"},
+            {"Alice edits the first exercise in their shared routine", "editexercise 2 1 4 10 0 Push ups"},
+            {"Switch to Bob to check the updated exercise", "user 2"},
+            {"Bob sees the same updated routine", "workout 1"},
+            {"Return to Alice to reply", "user 1"},
             {"Alice replies", "send 2 Hi Bob"},
             {"Read both messages", "chat 2"},
             {"Switch to Carol, who shares Running but has no mutual match", "user 3"},
