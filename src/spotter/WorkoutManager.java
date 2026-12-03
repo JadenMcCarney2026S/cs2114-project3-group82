@@ -64,6 +64,29 @@ public final class WorkoutManager
         return true;
     }
 
+    public boolean editWorkoutExercise(int userId, int otherId, int position,
+        String name, int sets, int reps, double weight)
+    {
+        List<Workout.Exercise> exercises = getWorkout(userId, otherId);
+        if (position < 1 || position > exercises.size())
+        {
+            return false;
+        }
+        Workout.Exercise exercise;
+        try
+        {
+            exercise = new Workout.Exercise(name, sets, reps, weight);
+        }
+        catch (IllegalArgumentException invalidExercise)
+        {
+            return false;
+        }
+        Pair pair = Pair.of(userId, otherId);
+        sharedWorkouts.put(pair, sharedWorkouts.get(pair)
+            .replaceSharedExercise(position - 1, exercise));
+        return true;
+    }
+
     public List<Workout.Exercise> getWorkout(int userId, int otherId)
     {
         if (matches == null || !matches.areMatched(userId, otherId))

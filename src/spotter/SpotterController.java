@@ -44,8 +44,7 @@ public class SpotterController
         {
             return false;
         }
-        MainLogic newSession = new MainLogic(user, model.getChatManager(),
-            model.getWorkoutManager());
+        MainLogic newSession = model.newDemoSession(user);
         for (MainLogic session : sessions.values())
         {
             newSession.addProfile(session.getCurrentUser());
@@ -256,6 +255,34 @@ public class SpotterController
         return added;
     }
 
+    private void editWorkoutExercise(String line)
+    {
+        String[] fields = line.trim().split("\\s+", 7);
+        if (fields.length != 7)
+        {
+            view.showError("Usage: editexercise <id> <position> <sets> <reps> <weight> <name>");
+            return;
+        }
+        try
+        {
+            int otherUserId = Integer.parseInt(fields[1]);
+            boolean edited = model.editWorkoutExercise(otherUserId,
+                Integer.parseInt(fields[2]), fields[6], Integer.parseInt(fields[3]),
+                Integer.parseInt(fields[4]), Double.parseDouble(fields[5]));
+            if (edited)
+            {
+                view.showInfo("Exercise updated.");
+                displayWorkout(otherUserId);
+                return;
+            }
+            view.showError("Use a mutual match, an existing exercise position, and valid exercise details.");
+        }
+        catch (NumberFormatException invalid)
+        {
+            view.showError("Enter whole numbers for ID, position, sets, and reps, and a number for weight.");
+        }
+    }
+
     public void run(Scanner input)
     {
         view.showMenu();
@@ -319,6 +346,9 @@ public class SpotterController
                     }
                     sendChatMessage(Integer.parseInt(parts[1]),
                         parts.length == 3 ? parts[2] : "");
+                    break;
+                case "editexercise":
+                    editWorkoutExercise(line);
                     break;
                 case "exercise":
                     String[] exercise = line.trim().split("\\s+", 6);

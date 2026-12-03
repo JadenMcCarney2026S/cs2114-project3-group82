@@ -50,6 +50,13 @@ public final class Workout
         return new Workout(updated);
     }
 
+    Workout replaceSharedExercise(int index, Exercise exercise)
+    {
+        List<Exercise> updated = new ArrayList<>(sharedExercises);
+        updated.set(index, exercise);
+        return new Workout(updated);
+    }
+
     List<Exercise> getSharedExercises()
     {
         return sharedExercises;

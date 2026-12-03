@@ -28,10 +28,11 @@ public class MainLogic
 
     MainLogic(UserProfile currentUser, ChatManager chatManager, WorkoutManager workoutManager)
     {
-        if (currentUser == null)
-        {
-            throw new IllegalArgumentException("Current user cannot be null");
-        }
+        this(new ProfileManager(currentUser), chatManager, workoutManager);
+    }
+
+    MainLogic(ProfileManager profileManager, ChatManager chatManager, WorkoutManager workoutManager)
+    {
         if (chatManager == null || workoutManager == null)
         {
             throw new IllegalArgumentException("Managers cannot be null");
@@ -41,11 +42,16 @@ public class MainLogic
             throw new IllegalArgumentException(
                 "Workout and chat must use the same match manager");
         }
-        profileManager = new ProfileManager(currentUser);
-        this.currentUser = currentUser;
+        this.profileManager = profileManager;
+        this.currentUser = profileManager.getCurrentUser();
         this.chatManager = chatManager;
         matchManager = chatManager.getMatchManager();
         this.workoutManager = workoutManager;
+    }
+
+    MainLogic newDemoSession(UserProfile user)
+    {
+        return new MainLogic(profileManager.forUser(user), chatManager, workoutManager);
     }
 
     UserProfile getCurrentUser()
@@ -171,6 +177,13 @@ public class MainLogic
     {
         return workoutManager.addWorkoutExercise(currentUser.getUserId(), otherUserId,
             name, sets, reps, weight);
+    }
+
+    public boolean editWorkoutExercise(int otherUserId, int position, String name,
+        int sets, int reps, double weight)
+    {
+        return workoutManager.editWorkoutExercise(currentUser.getUserId(), otherUserId,
+            position, name, sets, reps, weight);
     }
 
     public List<Workout.Exercise> getWorkout(int otherUserId)

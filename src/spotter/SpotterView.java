@@ -121,6 +121,7 @@ public class SpotterView
         showInfo("send <id> <text>  Message a match");
         showInfo("chat <id>         Read your conversation");
         showInfo("workout <id>      Read your shared workout");
+        showInfo("editexercise <id> <position> <sets> <reps> <weight> <name>  Edit an exercise");
         showInfo("exercise <id> <sets> <reps> <weight> <name>  Add an exercise");
         showInfo("user <id>         Switch demo user (not login)");
         showInfo("createworkout <name>  Create a new workout");
@@ -144,9 +145,13 @@ public class SpotterView
         {
             return "No accessible exercises.";
         }
-        return exercises.stream()
-            .map(exercise -> exercise.name() + " — " + exercise.sets() + " sets × "
-                + exercise.reps() + " reps, " + exercise.weight() + " lb")
+        return java.util.stream.IntStream.range(0, exercises.size())
+            .mapToObj(index -> {
+                Workout.Exercise exercise = exercises.get(index);
+                return (index + 1) + ". " + exercise.name() + " — "
+                    + exercise.sets() + " sets × " + exercise.reps()
+                    + " reps, " + exercise.weight() + " lb";
+            })
             .collect(java.util.stream.Collectors.joining("\n"));
     }
 

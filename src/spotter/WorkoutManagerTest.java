@@ -72,6 +72,29 @@ class WorkoutManagerTest
     }
 
     @Test
+    void partnersCanEditSharedExercisesWithoutChangingPreviousSnapshots()
+    {
+        MatchManager matches = new MatchManager();
+        WorkoutManager workouts = new WorkoutManager(matches);
+        matches.recordSwipe(1, 2, SwipeAction.RIGHT);
+        matches.recordSwipe(2, 1, SwipeAction.RIGHT);
+        assertTrue(workouts.addWorkoutExercise(1, 2, "Row", 3, 10, 15));
+        assertTrue(workouts.addWorkoutExercise(1, 2, "Squat", 3, 8, 25));
+        var original = workouts.getWorkout(1, 2);
+
+        assertFalse(workouts.editWorkoutExercise(3, 1, 1, "Row", 4, 10, 20));
+        assertFalse(workouts.editWorkoutExercise(2, 1, 0, "Row", 4, 10, 20));
+        assertFalse(workouts.editWorkoutExercise(2, 1, 3, "Row", 4, 10, 20));
+        assertFalse(workouts.editWorkoutExercise(2, 1, 1, "Row", 0, 10, 20));
+        assertEquals(original, workouts.getWorkout(1, 2));
+
+        assertTrue(workouts.editWorkoutExercise(2, 1, 1, "Dumbbell row", 4, 10, 20));
+        assertEquals(List.of(new Workout.Exercise("Dumbbell row", 4, 10, 20),
+            original.get(1)), workouts.getWorkout(1, 2));
+        assertEquals(new Workout.Exercise("Row", 3, 10, 15), original.get(0));
+    }
+
+    @Test
     void testAddWorkout()
     {
         WorkoutManager manager = new WorkoutManager();

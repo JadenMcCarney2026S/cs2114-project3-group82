@@ -51,6 +51,23 @@ class SpotterControllerTest
     }
 
     @Test
+    void editsANumberedExerciseThroughTheConsole()
+    {
+        controller.run(new Scanner("right\nuser 2\nright\nexercise 1 3 8 0 Push ups\n"
+            + "user 1\neditexercise 2 1 4 10 20 Dumbbell floor press\n"
+            + "editexercise 2 abc 4 10 0 Invalid\n"
+            + "editexercise 2 2 4 10 0 Invalid\nuser 2\nworkout 1\nquit\n"));
+
+        String text = output.toString();
+        assertTrue(text.contains("Exercise updated."));
+        assertTrue(text.contains("1. Dumbbell floor press"));
+        assertTrue(text.contains("Enter whole numbers for ID, position, sets, and reps"));
+        assertTrue(text.contains("an existing exercise position"));
+        assertEquals(java.util.List.of(new Workout.Exercise("Dumbbell floor press", 4, 10, 20)),
+            bob.getWorkout(1));
+    }
+
+    @Test
     void testPersonalAndSharedWorkoutCommands()
     {
         controller.run(new Scanner("createworkout Push Day\n"
