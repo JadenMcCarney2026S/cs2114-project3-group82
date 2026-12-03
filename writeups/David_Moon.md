@@ -1,0 +1,11 @@
+# Spotter D5 Individual Reflection
+
+David Moon · CS 2114 · Group 82
+
+Spotter’s original spec focused on creating a profile, swiping through candidates in FIFO order, making mutual matches, and chatting. Shared workouts were optional in the spec and became our D4 change. We added routines so a match had a practical next step. The final Swing demo also shows workout history and can filter candidates by the distance between sample gyms. The history feature lets both partners see what they completed.
+
+In Week 10, I thought of separation of concerns mainly as putting input, output, and rules in different classes. Now I ask which class should enforce a rule and whether that rule still works through a different interface. For example, `WorkoutManager` checks that both users are matched, validates exercises, and owns their order. The console and Swing can render the same results without each implementing those rules. We could test invalid sets and unmatched access directly in `WorkoutManagerTest` while keeping `LinkedQueue` focused on FIFO behavior.
+
+Adding shared workouts exposed a wiring requirement. A newly created profile has to use the same workout manager as the original demo profiles to see a matched partner’s routine. I would draw that shared dependency explicitly and route initial and new profile creation through one session factory. MVC felt cumbersome when a form action needed parsing, a model call, and feedback in both views. We handled that by routing the action through `SpotterController` and leaving the interface-specific feedback in each view.
+
+For Project 1, the Workout Planner history credits Claude on an exercise class and its tests. My commits document work on preferences, time estimates, and edge cases. In Project 2, I extended AI-drafted tests and used an assistant for targeted regressions, including blackjack balance limits and hidden-card display. In Project 3, I used Codex to compare the design with the rubric, implement changes, and verify behavior with code and test runs. The original launch instructions assumed an environment variable already existed. Testing the revised commands in a fresh shell showed why verification mattered more than a plausible-looking first draft.

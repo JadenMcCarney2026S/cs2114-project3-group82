@@ -559,15 +559,15 @@ file's row.
 | LinkedQueueTest.java | Gowri: original tests (team-confirmed). David (Codex-assisted): added edge cases and interleaved FIFO coverage. |
 | ProfileManagerTest.java | Gowri: original tests (team-confirmed). David (Codex-assisted): added return-value assertions and executed suite. |
 | SwipeAction.java | David (Codex-assisted): generated LEFT/RIGHT enum; exercised through workflow tests. |
-| MainLogic.java | David (Codex-assisted): generated model orchestration; exercised through model and Controller tests. Codex assisted with D4 shared-workout delegation. |
+| MainLogic.java | David (Codex-assisted): generated model orchestration; exercised through model and Controller tests. Codex assisted with D4 shared-workout delegation. Gowri: connected completed workouts to model sessions. |
 | MatchManager.java | David (Codex-assisted): generated shared swipe/mutual-like state; exercised through workflow tests. |
 | ChatManager.java | David (Codex-assisted): generated matched-only messaging and copied conversation output; exercised through workflow tests. |
 | Message.java | David (Codex-assisted): generated immutable sender/content/timestamp fields and content validation; used by messaging tests. |
 | MainLogicTest.java | David (Codex-assisted): generated and executed 11 workflow tests. Codex assisted with shared-workout model coverage. |
-| SpotterView.java | David (Codex-assisted): implemented console View and compatibility methods for Varooni's formatter/input APIs; exercised integration tests/process runs. Codex assisted with workout output and command documentation. |
-| SpotterController.java | David (Codex-assisted): generated command routing/parsing; corrected map null check after failing tests; executed integration checks. Jaden: manually tested mutual matching, messaging/replies, and account isolation (team-confirmed). Codex assisted with workout command routing, validation, and shared manager wiring. |
+| SpotterView.java | David (Codex-assisted): implemented console View and compatibility methods for Varooni's formatter/input APIs; exercised integration tests/process runs. Codex assisted with workout output and command documentation. Varooni: D4 workout rendering integration. |
+| SpotterController.java | David (Codex-assisted): generated command routing/parsing; corrected map null check after failing tests; executed integration checks. Jaden: manually tested mutual matching, messaging/replies, and account isolation (team-confirmed). Codex assisted with workout command routing, validation, and shared manager wiring. Gowri: added workout completion and history commands. |
 | SpotterApp.java | David (Codex-assisted): generated demo wiring; executed separate console processes. Codex assisted with wiring the shared workout manager into the demo. |
-| SpotterSwingView.java | David (Codex-assisted): directed the card and chat work, shared-workout screen, tab layout, profile redesign, swipe transitions, and sender-name display. Codex implemented the changes and checked rendering. David manually confirmed the earlier local launch and Bob-to-Carol photo advancement. Jaden manually tested match selection, messaging and replies, account switching, and Carol's conversation isolation (team-confirmed). |
+| SpotterSwingView.java | David (Codex-assisted): directed the card and chat work, shared-workout screen, tab layout, profile redesign, swipe transitions, and sender-name display. Codex implemented the changes and checked rendering. David manually confirmed the earlier local launch and Bob-to-Carol photo advancement. Jaden manually tested match selection, messaging and replies, account switching, and Carol's conversation isolation (team-confirmed). Varooni: D4 workout display work. Gowri: connected workout history. David (Codex-assisted): revised D5 profile entry, demo setup, and save feedback. |
 | SpotterSwingViewTest.java | David (Codex-assisted): directed coverage for profile creation, matching and chat, shared workouts, tab layout, swipe feedback, and sender names. Codex wrote or revised the tests and ran the automated checks. |
 | SpotterControllerTest.java | David (Codex-assisted): generated and executed 3 integration tests. Codex assisted with the workout command integration test. |
 | ProfileView.java | Varooni: authored (team-confirmed). David (Codex-assisted): integrated existing formatter API. |
@@ -577,9 +577,9 @@ file's row.
 | MatchesViewTest.java | Varooni: authored (team-confirmed). David (Codex-assisted): enabled Jupiter annotations and executed 4 tests. |
 | ChatViewTest.java | Varooni: authored (team-confirmed). David (Codex-assisted): enabled Jupiter annotations and executed 5 tests. |
 | SpotterViewTest.java | Varooni: authored (team-confirmed). David (Codex-assisted): adapted console assertions, enabled Jupiter annotations, and executed 12 tests. |
-| Workout.java | Codex-assisted implementation of the exercise value and ordered routine. |
-| WorkoutManager.java | Codex-assisted implementation of shared, match-authorized workout storage. |
-| WorkoutManagerTest.java | Codex-assisted model tests for routine ordering, validation, and access. |
+| Workout.java | Codex-assisted implementation of the exercise value and ordered routine. Gowri: original workout model. |
+| WorkoutManager.java | Codex-assisted implementation of shared, match-authorized workout storage. Gowri: added completed-workout history. |
+| WorkoutManagerTest.java | Codex-assisted model tests for routine ordering, validation, and access. Gowri: added workout integration and history coverage. |
 | SpotterAccountHttp.java | Codex-assisted account and profile HTTPS request handling. |
 | SpotterAccounts.java | Codex-assisted credential, profile, session, and host storage implementation. |
 | SpotterAccountsTest.java | Codex-assisted account and profile model tests, including credential and photo size boundaries. |
@@ -596,12 +596,39 @@ file's row.
 | SpotterLanViewTest.java | Codex-assisted LAN conversation draft tests. |
 | android/app/src/main/java/spotter/mobile/MainActivity.java | Codex-assisted Android onboarding, discovery, and chat UI. |
 | android/app/src/main/java/spotter/mobile/SpotterApi.java | Codex-assisted Android HTTPS client; verified against the local server on the JVM. |
+| WorkoutView.java | Varooni: console workout formatting. |
+| WorkoutViewTest.java | Varooni: workout formatter tests. |
+| SpotterViewWorkoutTest.java | Varooni: console workout rendering tests. |
+| WorkoutTest.java | Gowri: original workout model tests. |
+| WorkoutSession.java | Gowri: completed workout session snapshot. |
+| SpotterChatPresentation.java | David (Codex-assisted): Swing chat bubble rendering. |
+| SpotterMatchPresentation.java | David (Codex-assisted): mutual-match overlay and portraits. |
+| SpotterProfileForm.java | David (Codex-assisted): inline profile form, validation, and photo selection. |
+| SpotterProfilePhoto.java | David (Codex-assisted): validated profile image loading and sample photo lookup. |
+| SpotterProfilePresentation.java | David (Codex-assisted): Swing profile and photo display. |
+| SpotterSwingTheme.java | David (Codex-assisted): shared Swing visual settings. |
+| SpotterWorkoutHistoryPanel.java | David (Codex-assisted): newest-first workout history cards. |
 
 The .classpath and README updates were also Codex-assisted. A pre-existing
 .project resource-filter edit was preserved. Planned responsibilities are
 separate from completed contributions.
 
 ## GenAI usage note
+
+### Since D4
+
+Gowri added workout history and wrote a reflection. David used Codex to
+iterate on shared exercise editing, the sample-gym distance filter, Swing
+profile entry and photo selection, and the presentation preset. Codex helped
+render screen previews, add history cards and save feedback, and revise the
+README after launch commands failed in a fresh shell. The December 3 Java 17
+JUnit run against commit 8edc336 passed all 123 tests, including the local HTTPS
+integration.
+
+One prompt asked Codex to change the Swing layout while preserving the existing
+functionality. The first layout felt cramped. Reviewing a 390 px preview and
+trying the app led to wider spacing and a simpler profile form. We checked
+behavior separately with model and integration tests.
 
 ### November 19, 2026 session — David Moon
 
