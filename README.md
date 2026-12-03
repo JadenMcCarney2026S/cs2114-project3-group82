@@ -8,10 +8,10 @@ discovery, and chat.
 
 ## Running the model, tests, and console
 
-Use JDK 17. The repository is an Eclipse Java project; `.classpath` declares
-JUnit 5 for the desktop project. Android has its own Gradle build. Run commands from the repository
-root. Terminal examples also require `rg` (ripgrep). Do not use old `bin/`
-classes as evidence that the current source builds.
+Use JDK 17. Run commands from the repository root, the folder containing
+`src/spotter` and `scripts`. For the local desktop app with example data,
+start with the [ready-to-show Swing demo](#ready-to-show-swing-demo).
+JUnit is required for tests. Android has its own Gradle build.
 
 ### Eclipse
 
@@ -36,7 +36,7 @@ machine the cached JAR is:
 JUNIT="$HOME/.m2/repository/org/junit/platform/junit-platform-console-standalone/1.10.2/junit-platform-console-standalone-1.10.2.jar"
 ```
 
-On another machine, set `JUNIT` to its own Console Standalone JAR. That cache
+The model-only command below uses `rg` (ripgrep). On another machine, set `JUNIT` to its own Console Standalone JAR. That cache
 path is not included in the repository and may not exist on another computer.
 
 ```sh
@@ -73,7 +73,7 @@ java -jar "$JUNIT" execute --class-path "$TEST_OUT" \
   --select-class spotter.SpotterControllerTest --fail-if-no-tests --details summary
 ```
 
-The copy step puts the four photo files on the runtime classpath. `javac`
+The copy step puts the bundled photos on the runtime classpath. `javac`
 compiles Java files but does not copy images. Omitting it causes the two
 photo-dependent Swing tests to fail in a fresh output directory.
 
@@ -89,10 +89,10 @@ java -Djava.awt.headless=true -jar "$JUNIT" execute \
 The console application does not require JUnit:
 
 ```sh
-CONSOLE_OUT=$(mktemp -d /tmp/group82-console.XXXXXX)
-javac -d "$CONSOLE_OUT" \
-  $(rg --files src/spotter -g '*.java' -g '!*Test.java')
-java -cp "$CONSOLE_OUT" spotter.SpotterApp
+SPOTTER_OUT=$(mktemp -d /tmp/spotter-classes.XXXXXX) &&
+  find src/spotter -maxdepth 1 -name '*.java' ! -name '*Test.java' \
+    -exec javac -d "$SPOTTER_OUT" {} + &&
+  java -cp "$SPOTTER_OUT" spotter.SpotterApp
 ```
 
 The demo starts as Alice (ID 1). Bob (ID 2) and Dave (ID 4) also like
@@ -117,7 +117,10 @@ in the Running users' candidate queues. Commands:
 For a presentation, launch the guided demo instead:
 
 ```sh
-java -cp "$CONSOLE_OUT" spotter.SpotterApp --demo
+SPOTTER_OUT=$(mktemp -d /tmp/spotter-classes.XXXXXX) &&
+  find src/spotter -maxdepth 1 -name '*.java' ! -name '*Test.java' \
+    -exec javac -d "$SPOTTER_OUT" {} + &&
+  java -cp "$SPOTTER_OUT" spotter.SpotterApp --demo
 ```
 
 Press Enter to run each explained step, or type `quit` to stop. The demo
@@ -168,11 +171,15 @@ profiles. For the timed presentation, see [Three-minute demo](#three-minute-demo
 
 An optional Java Swing View keeps the same Queue, matching, and messaging
 rules and routes buttons through SpotterController. No extra library is needed.
-Compile production sources using the console instructions, then launch:
+Copy the entire block into a terminal from the repository root. Each launch
+block compiles into a fresh temporary directory. Adding `src` to the runtime
+classpath makes the bundled photos available to Swing.
 
 ```sh
-cp -R src/spotter/photos "$CONSOLE_OUT/spotter/"
-java -cp "$CONSOLE_OUT" spotter.SpotterSwingView
+SPOTTER_OUT=$(mktemp -d /tmp/spotter-classes.XXXXXX) &&
+  find src/spotter -maxdepth 1 -name '*.java' ! -name '*Test.java' \
+    -exec javac -d "$SPOTTER_OUT" {} + &&
+  java -cp "${SPOTTER_OUT}:src" spotter.SpotterSwingView
 ```
 
 In Eclipse, run `SpotterSwingView.java` as a Java Application. The app opens one
@@ -201,7 +208,10 @@ four profiles.
 For the Swing distance demo, run:
 
 ```sh
-java -cp "$CONSOLE_OUT" spotter.SpotterSwingView --nearby
+SPOTTER_OUT=$(mktemp -d /tmp/spotter-classes.XXXXXX) &&
+  find src/spotter -maxdepth 1 -name '*.java' ! -name '*Test.java' \
+    -exec javac -d "$SPOTTER_OUT" {} + &&
+  java -cp "${SPOTTER_OUT}:src" spotter.SpotterSwingView --nearby
 ```
 
 In Alice's Discovery window, Bob, Carol, Eli, Noah, and Leo appear in order.
@@ -209,10 +219,17 @@ Dave also likes Running, but his sample gym is outside the 2 km radius. To demon
 Alice and Bob like each other. The four demo gyms use illustrative coordinates.
 In this mode, new demo profiles choose from those four gyms.
 
-For a presentation with example data ready to show, use:
+#### Ready-to-show Swing demo
+
+Run the entire block below from the repository root in a desktop terminal.
+This local demo needs JDK 17. Docker and Compose are for the separate LAN
+server workflow, and JUnit is for tests.
 
 ```sh
-java -cp "$CONSOLE_OUT" spotter.SpotterSwingView --demo-ready
+SPOTTER_OUT=$(mktemp -d /tmp/spotter-classes.XXXXXX) &&
+  find src/spotter -maxdepth 1 -name '*.java' ! -name '*Test.java' \
+    -exec javac -d "$SPOTTER_OUT" {} + &&
+  java -cp "${SPOTTER_OUT}:src" spotter.SpotterSwingView --demo-ready
 ```
 
 Alice opens on Discovery with the 2 km filter, and Bob opens in their example
@@ -247,9 +264,11 @@ launcher run and excluded from Git.
 Choose **Sign up**, then add a profile photo. To test discovery and chat, use
 two accounts on separate clients with the same workout interest.
 
-### Run the Swing app with Docker
+### Run the separate LAN client with Docker
 
-Install and start Docker Desktop or Docker Engine with Compose. The computer
+Use this workflow for the HTTPS server and account sign-up. Install and start
+Docker Desktop or Docker Engine with Compose. Check `docker compose version`
+before using the launcher. The computer
 displaying Swing also needs JDK 17. From the project folder on macOS or Linux,
 run:
 
@@ -289,8 +308,8 @@ duration of its Swing session.
 
 ### Run the Wi-Fi server manually
 
-Compile the Java 17 production sources using the console instructions above
-on each computer. On the host, find its Wi-Fi IPv4 address. Generate a TLS
+Run each block from the repository root on the corresponding computer.
+On the host, find its Wi-Fi IPv4 address. Generate a TLS
 certificate for that address using JDK 17's `keytool`. Replace the example IP
 and keep the private keystore outside the repository:
 
@@ -301,8 +320,11 @@ keytool -genkeypair -alias spotter-lan -keyalg RSA -keysize 2048 \
 keytool -exportcert -rfc -alias spotter-lan -keystore "$HOME/spotter-lan-host.p12" \
   -file "$HOME/spotter-lan-host.crt"
 keytool -printcert -file "$HOME/spotter-lan-host.crt"
-java -cp "$CONSOLE_OUT" spotter.SpotterLanServer 192.168.1.10 8080 \
-  "$HOME/spotter-lan-host.p12"
+SPOTTER_OUT=$(mktemp -d /tmp/spotter-classes.XXXXXX) &&
+  find src/spotter -maxdepth 1 -name '*.java' ! -name '*Test.java' \
+    -exec javac -d "$SPOTTER_OUT" {} + &&
+  java -cp "$SPOTTER_OUT" spotter.SpotterLanServer 192.168.1.10 8080 \
+    "$HOME/spotter-lan-host.p12"
 ```
 
 The server prompts for the host keystore password. For Eclipse launches that
@@ -322,10 +344,13 @@ only the public certificate. Replace `CLIENT_STORE_PASSWORD` with that password:
 keytool -printcert -file "$HOME/spotter-lan-host.crt"
 keytool -importcert -alias spotter-lan -file "$HOME/spotter-lan-host.crt" \
   -storetype PKCS12 -keystore "$HOME/spotter-lan-trust.p12"
-java -Djavax.net.ssl.trustStore="$HOME/spotter-lan-trust.p12" \
-  -Djavax.net.ssl.trustStoreType=PKCS12 \
-  -Djavax.net.ssl.trustStorePassword='CLIENT_STORE_PASSWORD' \
-  -cp "$CONSOLE_OUT" spotter.SpotterLanView
+SPOTTER_OUT=$(mktemp -d /tmp/spotter-classes.XXXXXX) &&
+  find src/spotter -maxdepth 1 -name '*.java' ! -name '*Test.java' \
+    -exec javac -d "$SPOTTER_OUT" {} + &&
+  java -Djavax.net.ssl.trustStore="$HOME/spotter-lan-trust.p12" \
+    -Djavax.net.ssl.trustStoreType=PKCS12 \
+    -Djavax.net.ssl.trustStorePassword='CLIENT_STORE_PASSWORD' \
+    -cp "$SPOTTER_OUT" spotter.SpotterLanView
 ```
 
 Enter the HTTPS URL printed by the server and choose **Sign up** or **Log in**.
