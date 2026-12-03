@@ -1126,7 +1126,7 @@ public class SpotterSwingView extends SpotterView
                 sessions.get(controller.getCurrentUserId()).getCurrentUser(), profile);
             if (Double.isFinite(distance))
             {
-                addTrainingChip(String.format(java.util.Locale.ROOT, "%.1f km", distance));
+                addTrainingChip(distanceLabel(distance));
             }
         }
         var interests = new java.util.StringJoiner(", ");
@@ -1151,6 +1151,11 @@ public class SpotterSwingView extends SpotterView
         boolean ready = !closed && candidateAvailable && card.action == null;
         pass.setEnabled(ready);
         like.setEnabled(ready);
+    }
+
+    private static String distanceLabel(double kilometers)
+    {
+        return String.format(java.util.Locale.ROOT, "%.2f mi", kilometers / 1.609344);
     }
 
     private void addTrainingChip(String text)
@@ -1725,8 +1730,9 @@ public class SpotterSwingView extends SpotterView
                 : SpotterApp.createDesktopSessions(nearby);
             SpotterSwingView view = new SpotterSwingView(sessions, 1,
                 new PropertyChangeSupport(sessions), nearby);
-            String title = nearby ? "Spotter - Gyms within " + SpotterApp.NEARBY_RADIUS_KM
-                + " km (demo distances)" : "Spotter - Gym partners";
+            String title = nearby ? "Spotter - Gyms within "
+                + distanceLabel(SpotterApp.NEARBY_RADIUS_KM)
+                + " (demo distances)" : "Spotter - Gym partners";
             SpotterSwingView peer = view.openPeerView(2);
             if (presentation)
             {

@@ -215,7 +215,7 @@ SPOTTER_OUT=$(mktemp -d /tmp/spotter-classes.XXXXXX) &&
 ```
 
 In Alice's Discovery window, Bob, Carol, Eli, Noah, and Leo appear in order.
-Dave also likes Running, but his sample gym is outside the 2 km radius. To demonstrate a mutual match, start a fresh demo and have
+Dave also likes Running, but his sample gym is outside the 1.24 mi radius. To demonstrate a mutual match, start a fresh demo and have
 Alice and Bob like each other. The four demo gyms use illustrative coordinates.
 In this mode, new demo profiles choose from those four gyms.
 
@@ -232,7 +232,7 @@ SPOTTER_OUT=$(mktemp -d /tmp/spotter-classes.XXXXXX) &&
   java -cp "${SPOTTER_OUT}:src" spotter.SpotterSwingView --demo-ready
 ```
 
-Alice opens on Discovery with the 2 km filter, and Bob opens in their example
+Alice opens on Discovery with the 1.24 mi filter, and Bob opens in their example
 conversation. Use **Shared workout** from that conversation to show or edit the
 two-exercise routine. One completed session appears under **Profile** →
 **Workout history**. To show a new mutual match, keep Alice on Carol's card
