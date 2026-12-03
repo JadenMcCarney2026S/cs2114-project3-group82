@@ -297,7 +297,7 @@ final class SpotterAccounts
         }
     }
 
-    private static byte[] normalizePhoto(byte[] photo)
+    static byte[] normalizePhoto(byte[] photo)
     {
         if (photo == null || photo.length == 0 || photo.length > MAX_PHOTO_BYTES)
         {

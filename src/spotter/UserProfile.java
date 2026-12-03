@@ -5,56 +5,61 @@ import java.util.Map;
 
 public class UserProfile
 {
-    private String goal = "";
-    private String gym = "";
-    private String preferredTime = "";
-    private String bio = "";
+    private final String goal;
+    private final String gym;
+    private final String preferredTime;
+    private final String bio;
+    private final byte[] photo;
     private final int userId;
     private String name;
     private int age;
-    private Map<String, String> workoutExperience;
+    private final Map<String, String> workoutExperience;
 
-    public UserProfile(
-        int userId,
-        String name,
-        int age,
-        Map<String, String> workoutExperience
-        )
+    public UserProfile(int userId, String name, int age, Map<String, String> workoutExperience)
+    {
+        this(userId, name, age, workoutExperience, "", "", "", "", null);
+    }
+
+    public UserProfile(int userId, String name, int age,
+        Map<String, String> workoutExperience, String goal, String gym,
+        String preferredTime, String bio)
+    {
+        this(userId, name, age, workoutExperience, goal, gym, preferredTime, bio, null);
+    }
+
+    UserProfile(int userId, String name, int age, Map<String, String> workoutExperience,
+        String goal, String gym, String preferredTime, String bio, byte[] photo)
     {
         if (name == null || name.trim().isEmpty())
         {
             throw new IllegalArgumentException("Invalid name");
         }
-        
         if (age <= 0)
         {
             throw new IllegalArgumentException("Invalid age");
         }
-        
         if (workoutExperience == null)
         {
             throw new IllegalArgumentException("Invalid workout experience");
         }
-        
-        this.userId = userId;
-        this.name = name;
-        this.age = age;
-        this.workoutExperience = new HashMap<>(workoutExperience);
-    }
-    
-    public UserProfile(int userId, String name, int age,
-        Map<String, String> workoutExperience, String goal, String gym,
-        String preferredTime, String bio)
-    {
-        this(userId, name, age, workoutExperience);
         if (goal == null || gym == null || preferredTime == null || bio == null)
         {
             throw new IllegalArgumentException("Profile details cannot be null");
         }
+        this.userId = userId;
+        this.name = name;
+        this.age = age;
+        this.workoutExperience = new HashMap<>(workoutExperience);
         this.goal = goal.trim();
         this.gym = gym.trim();
         this.preferredTime = preferredTime.trim();
         this.bio = bio.trim();
+        this.photo = photo == null ? null : photo.clone();
+    }
+
+    byte[] getPhoto()
+    {
+        return photo == null ? null : photo.clone();
     }
 
     public String getGoal() { return goal; }

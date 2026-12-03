@@ -31,7 +31,7 @@ class SpotterSwingViewTest
     }
 
     @Test
-    void testSwipesCoverTheCardWithoutAllowingAClickThrough()
+    void testOutgoingPortraitStaysVisibleAndSwipesBlockClickThrough()
         throws Exception
     {
         SwingUtilities.invokeAndWait(() -> {
@@ -42,19 +42,21 @@ class SpotterSwingViewTest
             Component card = find(panel, "discoveryCard");
             assertNotNull(card);
 
+            int bobPhoto = portraitPixel(card);
             ((JButton)find(panel, "like")).doClick(0);
-            assertTrue(((JTextArea)find(panel, "details")).getText().contains("Swimming"));
-            assertTrue(coversCardWithColor(card, 0xC7FC7B));
+            assertTrue(find(panel, "details").getAccessibleContext().getAccessibleDescription().contains("Swimming"));
+            assertEquals(bobPhoto, portraitPixel(card));
 
             JButton pass = (JButton)find(panel, "pass");
             assertFalse(pass.isEnabled());
             pass.doClick(0);
-            assertTrue(((JTextArea)find(panel, "details")).getText().contains("Swimming"));
+            assertTrue(find(panel, "details").getAccessibleContext().getAccessibleDescription().contains("Swimming"));
             waitForSwipeControls(pass);
+            int carolPhoto = portraitPixel(card);
+            assertNotEquals(bobPhoto, carolPhoto);
             pass.doClick(0);
-            assertFalse(((JTextArea)find(panel, "details")).getText().contains("Swimming"));
-            assertTrue(coversCardWithColor(card, 0xFFC49B));
-            assertFalse(coversCardWithColor(card, 0xC7FC7B));
+            assertFalse(find(panel, "details").getAccessibleContext().getAccessibleDescription().contains("Swimming"));
+            assertEquals(carolPhoto, portraitPixel(card));
             view.close();
         });
     }
@@ -81,7 +83,7 @@ class SpotterSwingViewTest
         assertTrue(action.isEnabled(), "Swipe controls did not return");
     }
 
-    private static boolean coversCardWithColor(Component card, int rgb)
+    private static int portraitPixel(Component card)
     {
         BufferedImage image = new BufferedImage(card.getWidth(), card.getHeight(),
             BufferedImage.TYPE_INT_RGB);
@@ -94,8 +96,7 @@ class SpotterSwingViewTest
         {
             graphics.dispose();
         }
-        return (image.getRGB(16, 16) & 0xFFFFFF) == rgb
-            && (image.getRGB(card.getWidth() - 16, card.getHeight() - 16) & 0xFFFFFF) == rgb;
+        return image.getRGB(card.getWidth() / 2, card.getHeight() / 3);
     }
 
     @Test
@@ -105,7 +106,7 @@ class SpotterSwingViewTest
             SpotterSwingView view = new SpotterSwingView();
             JTabbedPane sections = (JTabbedPane)find(view.getPanel(), "sections");
             assertNotNull(sections);
-            assertEquals(4, sections.getTabCount());
+            assertEquals(6, sections.getTabCount());
             assertEquals("Discovery", sections.getTitleAt(0));
             assertEquals("Messages", sections.getTitleAt(1));
             assertEquals("Shared workout", sections.getTitleAt(2));
@@ -123,6 +124,43 @@ class SpotterSwingViewTest
             sections.setSelectedIndex(1);
             assertSame(matchList, find(messages, "matches"));
             view.close();
+        });
+    }
+
+    @Test
+    void compactNavigationAndDragUseExistingScreensAndSwipe() throws Exception
+    {
+        SwingUtilities.invokeAndWait(() -> {
+            SpotterSwingView view = new SpotterSwingView();
+            JPanel panel = view.getPanel();
+            panel.setSize(390, 680);
+            layout(panel);
+            try
+            {
+                JTabbedPane sections = (JTabbedPane)find(panel, "sections");
+                JButton profile = (JButton)find(panel, "openTab5");
+                assertTrue(profile.getHeight() >= 44);
+                profile.doClick(0);
+                assertEquals("Profile", sections.getTitleAt(sections.getSelectedIndex()));
+                JButton workout = (JButton)find(panel, "openTab2");
+                workout.doClick(0);
+                assertEquals("Shared workout", sections.getTitleAt(sections.getSelectedIndex()));
+                ((JButton)find(panel, "openTab0")).doClick(0);
+                Component photo = find(panel, "details");
+                long now = System.currentTimeMillis();
+                photo.dispatchEvent(new java.awt.event.MouseEvent(photo,
+                    java.awt.event.MouseEvent.MOUSE_PRESSED, now, 0, 120, 60, 1, false));
+                photo.dispatchEvent(new java.awt.event.MouseEvent(photo,
+                    java.awt.event.MouseEvent.MOUSE_DRAGGED, now, 0, 215, 60, 0, false));
+                photo.dispatchEvent(new java.awt.event.MouseEvent(photo,
+                    java.awt.event.MouseEvent.MOUSE_RELEASED, now, 0, 215, 60, 1, false));
+                assertTrue(find(panel, "details").getAccessibleContext()
+                    .getAccessibleDescription().contains("Swimming"));
+            }
+            finally
+            {
+                view.close();
+            }
         });
     }
 
@@ -173,6 +211,36 @@ class SpotterSwingViewTest
     }
 
     @Test
+    void nearbyDemoShowsCandidatesInOrderAndSkipsTheDistantGym()
+        throws Exception
+    {
+        SwingUtilities.invokeAndWait(() -> {
+            Map<Integer, MainLogic> sessions = SpotterApp.createNearbySessions();
+            SpotterSwingView alice = new SpotterSwingView(sessions, 1);
+            SpotterSwingView bob = alice.openPeerView(2);
+            JButton like = (JButton)find(alice.getPanel(), "like");
+            JButton pass = (JButton)find(alice.getPanel(), "pass");
+            try
+            {
+                assertEquals("Bob", sessions.get(1).getNextProfile().getName());
+                like.doClick(0);
+                ((JButton)find(bob.getPanel(), "like")).doClick(0);
+                assertEquals("Bob", sessions.get(1).getMatches().get(0).getName());
+                assertEquals("Carol", sessions.get(1).getNextProfile().getName());
+                waitForSwipeControls(pass);
+                pass.doClick(0);
+                assertNull(sessions.get(1).getNextProfile());
+                assertFalse(like.isEnabled());
+            }
+            finally
+            {
+                alice.close();
+                bob.close();
+            }
+        });
+    }
+
+    @Test
     void testLiveChatBetweenIndependentViews() throws Exception
     {
         SwingUtilities.invokeAndWait(() -> {
@@ -205,6 +273,57 @@ class SpotterSwingViewTest
             assertFalse(bobHistory.getText().contains("After close"));
             alice.close();
         });
+    }
+
+    @Test
+    void messageAndWorkoutBadgesClearOnlyWhenTheirActivityIsOpened() throws Exception
+    {
+        SwingUtilities.invokeAndWait(() -> {
+            Map<Integer, MainLogic> sessions = SpotterApp.createSessions();
+            sessions.get(1).swipeCurrentProfile(SwipeAction.RIGHT);
+            sessions.get(2).swipeCurrentProfile(SwipeAction.RIGHT);
+            SpotterSwingView alice = new SpotterSwingView(sessions, 1);
+            SpotterSwingView bob = alice.openPeerView(2);
+            try
+            {
+                JPanel alicePanel = alice.getPanel();
+                JPanel bobPanel = bob.getPanel();
+                JTabbedPane bobTabs = (JTabbedPane)find(bobPanel, "sections");
+                JList<?> aliceMatches = (JList<?>)find(alicePanel, "matches");
+                JList<?> bobMatches = (JList<?>)find(bobPanel, "matches");
+                aliceMatches.setSelectedIndex(0);
+                send(alicePanel, "First");
+                send(alicePanel, "Second");
+                ((JTextField)find(alicePanel, "exerciseName")).setText("Rows");
+                ((JTextField)find(alicePanel, "exerciseSets")).setText("3");
+                ((JTextField)find(alicePanel, "exerciseReps")).setText("12");
+                ((JTextField)find(alicePanel, "exerciseWeight")).setText("25");
+                ((JButton)find(alicePanel, "addExercise")).doClick(0);
+
+                assertEquals("Messages (2)", bobTabs.getTitleAt(1));
+                assertEquals("Shared workout (1)", bobTabs.getTitleAt(2));
+                bobTabs.setSelectedIndex(1);
+                assertNotNull(renderFirstMatch(bobMatches).getIcon());
+                bobMatches.setSelectedIndex(0);
+                assertNull(renderFirstMatch(bobMatches).getIcon());
+                assertEquals("Messages", bobTabs.getTitleAt(1));
+                assertEquals("Shared workout (1)", bobTabs.getTitleAt(2));
+                bobTabs.setSelectedIndex(2);
+                assertEquals("Shared workout", bobTabs.getTitleAt(2));
+                assertTrue(((JTextArea)find(bobPanel, "workout")).getText().contains("Rows"));
+            }
+            finally
+            {
+                alice.close();
+                bob.close();
+            }
+        });
+    }
+
+    private static <T> JLabel renderFirstMatch(JList<T> list)
+    {
+        return (JLabel)list.getCellRenderer().getListCellRendererComponent(list,
+            list.getModel().getElementAt(0), 0, false, false);
     }
 
     private void send(JPanel panel, String content)
@@ -281,7 +400,7 @@ class SpotterSwingViewTest
             pass.doClick();
             waitForSwipeControls(pass);
             assertTrue(pass.isEnabled());
-            assertTrue(((JTextArea)find(panel, "details")).getText().contains("Swimming"));
+            assertTrue(find(panel, "details").getAccessibleContext().getAccessibleDescription().contains("Swimming"));
             assertNotNull(((JLabel)find(panel, "avatar")).getIcon());
             pass.doClick();
             waitForSwipeControls(pass);
@@ -294,6 +413,84 @@ class SpotterSwingViewTest
             assertEquals(0, ((JList<?>)find(panel, "matches")).getModel().getSize());
         });
     }
+    @Test
+    void createProfileInlineKeepsInvalidDraftThenShowsTheSavedProfile() throws Exception
+    {
+        SwingUtilities.invokeAndWait(() -> {
+            Map<Integer, MainLogic> sessions = SpotterApp.createSessions();
+            SpotterSwingView view = new SpotterSwingView(sessions, 1);
+            try
+            {
+                JPanel panel = view.getPanel();
+                panel.setSize(390, 680);
+                layout(panel);
+                ((JButton)find(panel, "create")).doClick(0);
+                JTextField name = (JTextField)find(panel, "profileName");
+                JTextField age = (JTextField)find(panel, "profileAge");
+                JButton save = (JButton)find(panel, "profileSave");
+                assertNotNull(name);
+                name.setText("Kai");
+                age.setText("zero");
+                save.doClick(0);
+                assertEquals(4, sessions.size());
+                assertEquals("Kai", name.getText());
+                assertFalse(((JLabel)find(panel, "profileError")).getText().isBlank());
+
+                age.setText("22");
+                save.doClick(0);
+                assertEquals("Kai", sessions.get(5).getCurrentUser().getName());
+                assertEquals("Kai / 5", ((JComboBox<?>)find(panel, "users")).getSelectedItem());
+                JTabbedPane sections = (JTabbedPane)find(panel, "sections");
+                assertEquals("Profile", sections.getTitleAt(sections.getSelectedIndex()));
+                assertNull(find(panel, "profileSave"));
+            }
+            finally
+            {
+                view.close();
+            }
+        });
+    }
+
+    @Test
+    void selectedPhotoFollowsTheNewProfileIntoDiscovery
+        (@org.junit.jupiter.api.io.TempDir java.nio.file.Path folder) throws Exception
+    {
+        java.nio.file.Path photo = folder.resolve("profile.jpg");
+        try (var input = getClass().getResourceAsStream("photos/demo-1.jpg"))
+        {
+            assertNotNull(input);
+            java.nio.file.Files.copy(input, photo);
+        }
+        java.nio.file.Path invalid = java.nio.file.Files.writeString(folder.resolve("invalid.jpg"),
+            "not an image");
+        SwingUtilities.invokeAndWait(() -> {
+            Map<Integer, MainLogic> sessions = SpotterApp.createSessions();
+            SpotterSwingView view = new SpotterSwingView(sessions, 1);
+            try
+            {
+                JPanel panel = view.getPanel();
+                ((JButton)find(panel, "create")).doClick(0);
+                SpotterProfileForm form = (SpotterProfileForm)find(panel, "profileForm");
+                ((JTextField)find(form, "profileName")).setText("Kai");
+                ((JTextField)find(form, "profileAge")).setText("22");
+                form.selectPhoto(photo);
+                form.selectPhoto(invalid);
+                assertFalse(((JLabel)find(form, "profileError")).getText().isBlank());
+                ((JButton)find(form, "profileSave")).doClick(0);
+                UserProfile created = sessions.get(5).getCurrentUser();
+                assertNotNull(created.getPhoto());
+                assertNotNull(SpotterMatchPresentation.portrait(created, 48, 48));
+
+                view.showProfile(created);
+                assertNotNull(((JLabel)find(panel, "avatar")).getIcon());
+            }
+            finally
+            {
+                view.close();
+            }
+        });
+    }
+
     @Test
     void testCreateProfileAndMatchWithExistingUser() throws Exception
     {

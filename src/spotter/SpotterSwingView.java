@@ -1,11 +1,16 @@
 package spotter;
 
+import static spotter.SpotterSwingTheme.*;
+
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import javax.swing.*;
@@ -14,26 +19,38 @@ import javax.swing.border.EmptyBorder;
 /** Optional desktop presentation; business rules stay in the existing model. */
 public class SpotterSwingView extends SpotterView
 {
-    private static final Color INK = new Color(30, 39, 34);
-    private static final Color ACCENT = new Color(39, 80, 57);
-    private static final Color BACKGROUND = new Color(244, 243, 235);
-    private static final Color SURFACE = new Color(255, 254, 250);
-    private static final Color MUTED = new Color(76, 91, 80);
-    private static final Color LINE = new Color(169, 180, 169);
-    private static final Color SELECTED = new Color(220, 233, 221);
+    private static final int MESSAGES_TAB = 1;
+    private static final int WORKOUT_TAB = 2;
+    private static final int MATCHES_TAB = 4;
+    private static final int PROFILE_TAB = 5;
     private static final int PORTRAIT_WIDTH = 348;
     private static final int PORTRAIT_HEIGHT = 420;
-    private final JPanel panel = new JPanel(new BorderLayout(24, 24));
+    private record Activity(int recipient, int partner, int tab) { }
+
+    private final Map<Activity, Integer> unread = new HashMap<>();
+    private final JTabbedPane sections = new JTabbedPane();
+    private final JPanel panel = new JPanel(new BorderLayout(SPACE, SPACE));
+    private final CardLayout screenLayout = new CardLayout();
+    private final JPanel screens = new JPanel(screenLayout);
+    private SpotterProfileForm profileForm;
     private final SwipeCard card = new SwipeCard();
     private final JLabel name = new JLabel("Discover");
+    private final JPanel trainingChips = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+    private JButton workoutShortcut;
     private final JTextArea details = new JTextArea();
-    private final JLabel avatar = new JLabel("S", SwingConstants.CENTER);
-    private final JLabel status = new JLabel("Like someone to get started.");
+    private final JLabel avatar = new DiscoveryPhoto();
+    private final JLabel status = new JLabel();
     private final JButton pass = button("Pass", "pass");
     private final JButton like = button("Like", "like");
     private final DefaultListModel<UserProfile> matchItems = new DefaultListModel<>();
     private final JList<UserProfile> matches = new JList<>(matchItems);
+    private final JLabel conversationTitle = screenTitle("Messages");
+    private final JLabel routineTitle = screenTitle("Shared workout");
     private final JTextArea conversation = new JTextArea();
+    private final SpotterChatPresentation chatBubbles = new SpotterChatPresentation();
+    private final SpotterProfilePresentation profilePage = new SpotterProfilePresentation();
+    private final Map<Integer, JButton> navigation = new java.util.LinkedHashMap<>();
+    private final JPanel matchGallery = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 8));
     private final JTextArea workout = new JTextArea();
     private final JTextArea workoutHistory = new JTextArea();
     private final JTextField exerciseName = new JTextField();
@@ -51,9 +68,12 @@ public class SpotterSwingView extends SpotterView
     private final PropertyChangeListener messageListener = this::refreshConversation;
     private final ChatManager chat;
     private final SpotterController controller;
+    private final boolean nearby;
     private boolean closed;
     private boolean candidateAvailable;
+    private UserProfile candidate;
     private boolean displayingHistory;
+    private Timer tabMotion;
 
     public SpotterSwingView()
     {
@@ -62,96 +82,140 @@ public class SpotterSwingView extends SpotterView
 
     SpotterSwingView(Map<Integer, MainLogic> sessions, int userId)
     {
-        this(sessions, userId, new PropertyChangeSupport(sessions));
+        this(sessions, userId, new PropertyChangeSupport(sessions), false);
     }
 
     private SpotterSwingView(Map<Integer, MainLogic> sessions, int userId,
-        PropertyChangeSupport updates)
+        PropertyChangeSupport updates, boolean nearby)
     {
         super(System.out);
         this.sessions = sessions;
         this.updates = updates;
+        this.nearby = nearby;
         chat = sessions.get(userId).getChatManager();
         controller = new SpotterController(sessions, userId, this, true);
         sessions.values().forEach(session -> addAccount(session.getCurrentUser()));
         users.setSelectedItem(accountLabel(sessions.get(userId).getCurrentUser()));
         panel.setBackground(BACKGROUND);
-        panel.setBorder(new EmptyBorder(24, 28, 20, 28));
-        panel.setPreferredSize(new Dimension(960, 820));
+        panel.setBorder(new EmptyBorder(12, 20, 12, 20));
+        panel.setPreferredSize(new Dimension(960, 800));
 
         JPanel header = new JPanel(new BorderLayout());
         header.setOpaque(false);
+        header.setBorder(new EmptyBorder(0, 4, 0, 0));
         JLabel brand = new JLabel("Spotter");
-        brand.setFont(new Font("Serif", Font.BOLD, 35));
-        brand.setForeground(ACCENT);
+        brand.setFont(new Font(FONT, Font.BOLD, 26));
+        brand.setForeground(INK);
+        brand.setVerticalAlignment(SwingConstants.CENTER);
         header.add(brand, BorderLayout.WEST);
-        JPanel account = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JPanel account = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 3));
         account.setOpaque(false);
-        JLabel accountLabel = new JLabel("Demo account");
-        accountLabel.setForeground(MUTED);
-        account.add(accountLabel);
+        users.setToolTipText("Switch demo account");
         users.setName("users");
-        users.setUI(new javax.swing.plaf.basic.BasicComboBoxUI());
-        users.setBackground(SURFACE);
+        users.setUI(new javax.swing.plaf.basic.BasicComboBoxUI()
+        {
+            @Override
+            protected JButton createArrowButton()
+            {
+                return new javax.swing.plaf.basic.BasicArrowButton(
+                    SwingConstants.SOUTH, FIELD, FIELD, MUTED, FIELD);
+            }
+        });
+        users.setPreferredSize(new Dimension(104, 44));
+        users.setBackground(FIELD);
         users.setForeground(INK);
+        users.getAccessibleContext().setAccessibleName("Demo account");
         account.add(users);
-        JButton create = button("Create profile", "create");
-        create.setPreferredSize(new Dimension(170, 48));
+        JButton create = button("+ Profile", "create");
+        create.setPreferredSize(new Dimension(96, TOUCH_TARGET));
+        create.getAccessibleContext().setAccessibleName("Create profile");
         create.addActionListener(event -> showCreateProfile());
         account.add(create);
         header.add(account, BorderLayout.EAST);
         panel.add(header, BorderLayout.NORTH);
 
-        card.setBackground(SURFACE);
-        card.setBorder(new EmptyBorder(26, 30, 26, 30));
-        JPanel identity = new JPanel(new GridLayout(1, 2, 32, 0));
-        identity.setOpaque(false);
-        avatar.setForeground(ACCENT);
-        avatar.setFont(new Font("Serif", Font.BOLD, 70));
+        card.setBorder(new EmptyBorder(0, 0, 0, 0));
+        avatar.setForeground(INK);
+        avatar.setFont(new Font(FONT, Font.BOLD, 72));
         avatar.setName("avatar");
         avatar.getAccessibleContext().setAccessibleName("Profile photo");
-        identity.add(avatar);
-
-        JPanel profileInfo = new JPanel(new BorderLayout(0, 18));
+        avatar.setLayout(new BorderLayout());
+        JPanel profileInfo = new JPanel(new BorderLayout(0, SPACE));
         profileInfo.setOpaque(false);
-        profileInfo.setBorder(new EmptyBorder(28, 0, 0, 14));
-        name.setFont(new Font("Serif", Font.BOLD, 43));
+        profileInfo.setBorder(new EmptyBorder(16, 20, 20, 20));
+        name.setFont(new Font(FONT, Font.BOLD | Font.ITALIC, 33));
         name.setForeground(INK);
         name.putClientProperty("html.disable", true);
-        profileInfo.add(name, BorderLayout.NORTH);
-        details.setForeground(MUTED);
+        JPanel profileHeading = new JPanel(new BorderLayout(0, 8));
+        profileHeading.setOpaque(false);
+        profileHeading.add(name, BorderLayout.NORTH);
+        trainingChips.setOpaque(false);
+        JScrollPane chips = new JScrollPane(trainingChips,
+            ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,
+            ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        chips.setBorder(BorderFactory.createEmptyBorder());
+        chips.setOpaque(false);
+        chips.getViewport().setOpaque(false);
+        profileHeading.add(chips, BorderLayout.CENTER);
+        profileInfo.add(profileHeading, BorderLayout.NORTH);
+        details.setForeground(INK);
         details.setName("details");
-        details.setBackground(SURFACE);
+        details.setOpaque(false);
         details.setEditable(false);
         details.setLineWrap(true);
         details.setWrapStyleWord(true);
-        details.setFont(new Font("SansSerif", Font.PLAIN, 17));
+        details.setRows(5);
+        details.setFont(new Font(FONT, Font.PLAIN, 14));
         JScrollPane intro = new JScrollPane(details);
         intro.setBorder(BorderFactory.createEmptyBorder());
-        intro.getViewport().setBackground(SURFACE);
+        intro.setOpaque(false);
+        intro.getViewport().setOpaque(false);
         profileInfo.add(intro, BorderLayout.CENTER);
-        identity.add(profileInfo);
-        card.add(identity, BorderLayout.CENTER);
-        JPanel actions = new JPanel(new GridLayout(1, 2, 16, 0));
+        avatar.add(profileInfo, BorderLayout.SOUTH);
+        card.add(avatar, BorderLayout.CENTER);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 16, 0));
         actions.setOpaque(false);
+        pass.setText("");
+        pass.setIcon(new LineIcon("cross"));
+        pass.getAccessibleContext().setAccessibleName("Pass");
+        pass.setToolTipText("Pass");
+        like.setText("");
+        like.setIcon(new LineIcon("heart"));
+        like.getAccessibleContext().setAccessibleName("Like");
+        like.setToolTipText("Like");
+        pass.setFont(new Font(FONT, Font.BOLD, 32));
+        like.setFont(new Font(FONT, Font.BOLD, 31));
+        pass.setPreferredSize(new Dimension(56, 56));
+        like.setPreferredSize(new Dimension(56, 56));
+        JButton superLike = button("", "superLike");
+        superLike.setIcon(new LineIcon("star"));
+        superLike.setDisabledIcon(new LineIcon("star"));
+        superLike.setToolTipText("Super Like is unavailable in this demo");
+        superLike.getAccessibleContext().setAccessibleName("Super Like unavailable");
+        superLike.setPreferredSize(new Dimension(56, 56));
+        superLike.setEnabled(false);
         actions.add(pass);
         actions.add(like);
+        actions.add(superLike);
         card.add(actions, BorderLayout.SOUTH);
+        card.installDrag(avatar);
 
         matches.setName("matches");
         styleMatches(matches);
         conversation.setName("conversation");
-        conversation.setBackground(BACKGROUND);
+        conversation.setBackground(FIELD);
         conversation.setForeground(INK);
         conversation.setEditable(false);
         conversation.setLineWrap(true);
         conversation.setWrapStyleWord(true);
-        conversation.setFont(new Font("SansSerif", Font.PLAIN, 15));
+        conversation.setFont(new Font(FONT, Font.PLAIN, 15));
         conversation.setMargin(new Insets(12, 12, 12, 12));
         JPanel compose = new JPanel(new BorderLayout(8, 0));
         compose.setOpaque(false);
         message.setName("message");
-        message.setBackground(BACKGROUND);
+        message.getAccessibleContext().setAccessibleName("Message");
+        message.setBackground(FIELD);
         message.setForeground(INK);
         message.setCaretColor(ACCENT);
         message.setDisabledTextColor(MUTED);
@@ -162,74 +226,116 @@ public class SpotterSwingView extends SpotterView
         compose.add(send, BorderLayout.EAST);
         JPanel messages = new JPanel(new BorderLayout(0, 10));
         messages.setOpaque(false);
-        messages.add(new JScrollPane(conversation), BorderLayout.CENTER);
+        messages.add(conversationTitle, BorderLayout.NORTH);
+        messages.add(chatBubbles, BorderLayout.CENTER);
         messages.add(compose, BorderLayout.SOUTH);
 
-        JTabbedPane sections = new JTabbedPane();
         sections.setName("sections");
         sections.setUI(new javax.swing.plaf.basic.BasicTabbedPaneUI()
         {
             @Override
-            protected void installDefaults()
+            protected int calculateTabAreaHeight(int placement, int runs, int maxHeight)
             {
-                super.installDefaults();
-                tabInsets = new Insets(9, 16, 9, 16);
+                return 0;
             }
 
             @Override
-            protected void paintTabBackground(Graphics graphics, int placement, int index,
-                int x, int y, int width, int height, boolean selected)
+            protected void paintTabArea(Graphics graphics, int placement, int selected)
             {
-                graphics.setColor(selected ? SELECTED : SURFACE);
-                graphics.fillRect(x, y, width, height);
-            }
-
-            @Override
-            protected void paintTabBorder(Graphics graphics, int placement, int index,
-                int x, int y, int width, int height, boolean selected)
-            {
-                if (selected)
-                {
-                    graphics.setColor(ACCENT);
-                    graphics.fillRect(x, y + height - 2, width, 2);
-                }
+                // The bottom navigation renders the screen controls.
             }
 
             @Override
             protected void paintContentBorder(Graphics graphics, int placement, int index)
             {
-                // Each Spotter screen supplies its own panel boundary.
+                // Each screen draws its own boundary.
             }
         });
         sections.setBackground(BACKGROUND);
         sections.setForeground(INK);
-        sections.setFont(new Font("SansSerif", Font.BOLD, 15));
+        sections.setFont(new Font(FONT, Font.BOLD, 13));
         JPanel sidebar = matchSidebar(matches);
         JPanel messagesWorkspace = matchWorkspace(messages);
         JPanel workoutWorkspace = matchWorkspace(workoutPanel());
         messagesWorkspace.add(sidebar, BorderLayout.WEST);
+        messages.add(conversation, BorderLayout.WEST);
+        conversation.setVisible(false);
         sections.addTab("Discovery", card);
         sections.addTab("Messages", messagesWorkspace);
         sections.addTab("Shared workout", workoutWorkspace);
         JPanel historyWorkspace = matchWorkspace(workoutHistoryPanel());
         sections.addTab("Workout history", historyWorkspace);
+        JScrollPane matchScroll = new JScrollPane(matchGallery);
+        matchScroll.setBorder(BorderFactory.createEmptyBorder());
+        matchGallery.setBackground(SURFACE);
+        matchGallery.add(screenTitle("No matches yet"));
+        sections.addTab("Matches", matchWorkspace(matchScroll));
+        JPanel profileWorkspace = new JPanel(new BorderLayout(0, SPACE));
+        profileWorkspace.setOpaque(false);
+        JPanel workoutLinks = new JPanel(new GridLayout(1, 2, SPACE, 0));
+        workoutLinks.setOpaque(false);
+        workoutShortcut = screenButton("Shared workout", WORKOUT_TAB);
+        workoutLinks.add(workoutShortcut);
+        workoutLinks.add(screenButton("Workout history", 3));
+        profileWorkspace.add(profilePage, BorderLayout.CENTER);
+        profileWorkspace.add(workoutLinks, BorderLayout.SOUTH);
+        sections.addTab("Profile", profileWorkspace);
+        profilePage.showProfile(sessions.get(userId).getCurrentUser());
         sections.addChangeListener(event -> {
             if (sections.getSelectedComponent() == historyWorkspace)
             {
                 refreshWorkoutHistory();
             }
-            else if (sections.getSelectedComponent() != card)
+            else if (sections.getSelectedIndex() == MESSAGES_TAB
+                || sections.getSelectedIndex() == WORKOUT_TAB)
             {
-                JPanel workspace = (JPanel)sections.getSelectedComponent();
-                workspace.add(sidebar, BorderLayout.WEST);
-                workspace.revalidate();
-                workspace.repaint();
+                moveSidebar(sidebar, (JPanel)sections.getSelectedComponent());
+            }
+            markOpenActivityRead();
+            refreshNavigation();
+        });
+        screens.setOpaque(false);
+        screens.add(sections, "app");
+        panel.add(screens, BorderLayout.CENTER);
+        panel.addComponentListener(new java.awt.event.ComponentAdapter()
+        {
+            @Override
+            public void componentResized(java.awt.event.ComponentEvent event)
+            {
+                int tab = sections.getSelectedIndex();
+                if (tab == MESSAGES_TAB || tab == WORKOUT_TAB)
+                {
+                    moveSidebar(sidebar, (JPanel)sections.getSelectedComponent());
+                }
             }
         });
-        panel.add(sections, BorderLayout.CENTER);
         status.setName("status");
-        status.setBorder(new EmptyBorder(8, 0, 0, 0));
-        panel.add(status, BorderLayout.SOUTH);
+        status.setFont(new Font(FONT, Font.PLAIN, 13));
+        status.setBorder(new EmptyBorder(3, 3, 0, 0));
+        JPanel footer = new JPanel(new BorderLayout(0, SPACE));
+        footer.setOpaque(false);
+        footer.add(status, BorderLayout.NORTH);
+        JPanel nav = new Surface(new GridLayout(1, 4, 4, 0), SURFACE, CARD_RADIUS);
+        nav.setBorder(new EmptyBorder(4, 4, 4, 4));
+        navigation.put(0, screenButton("Discover", 0));
+        navigation.put(MATCHES_TAB, screenButton("Matches", MATCHES_TAB));
+        navigation.put(MESSAGES_TAB, screenButton("Chat", MESSAGES_TAB));
+        navigation.put(PROFILE_TAB, screenButton("Profile", PROFILE_TAB));
+        String[] icons = {"discover", "heart", "chat", "profile"};
+        int iconIndex = 0;
+        for (JButton control : navigation.values())
+        {
+            control.putClientProperty("spotter.navigation", true);
+            control.setIcon(new LineIcon(icons[iconIndex++]));
+            control.setVerticalTextPosition(SwingConstants.BOTTOM);
+            control.setHorizontalTextPosition(SwingConstants.CENTER);
+            control.setIconTextGap(2);
+            control.setBorder(new EmptyBorder(3, 4, 3, 4));
+            nav.add(control);
+        }
+        footer.add(nav, BorderLayout.CENTER);
+        panel.add(footer, BorderLayout.SOUTH);
+        refreshNavigation();
 
         pass.addActionListener(event -> swipe(SwipeAction.LEFT));
         like.addActionListener(event -> swipe(SwipeAction.RIGHT));
@@ -242,8 +348,10 @@ public class SpotterSwingView extends SpotterView
             String selectedUser = (String)users.getSelectedItem();
             controller.handleCommand("user " + selectedUser.substring(selectedUser.lastIndexOf(" / ") + 3));
             controller.displayMatches();
+            profilePage.showProfile(sessions.get(controller.getCurrentUserId()).getCurrentUser());
             refreshWorkoutHistory();
             updateComposer();
+            refreshBadges();
         });
         matches.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting())
@@ -260,6 +368,7 @@ public class SpotterSwingView extends SpotterView
                     workout.setText("Select a mutual match to see your workout.");
                 }
                 updateComposer();
+                markOpenActivityRead();
             }
         });
         send.addActionListener(event -> sendMessage());
@@ -269,17 +378,17 @@ public class SpotterSwingView extends SpotterView
         controller.displayNextProfile();
         controller.displayMatches();
         updateComposer();
-        showInfo("Like each other to start a conversation.");
+        status.setVisible(false);
         this.updates.addPropertyChangeListener(updateListener);
         chat.addMessageListener(messageListener);
     }
 
-    private static void styleMatches(JList<UserProfile> list)
+    private void styleMatches(JList<UserProfile> list)
     {
-        list.setBackground(BACKGROUND);
+        list.setBackground(FIELD);
         list.setForeground(INK);
         list.setSelectionBackground(SELECTED);
-        list.setSelectionForeground(INK);
+        list.setSelectionForeground(ACCENT);
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.setCellRenderer(new DefaultListCellRenderer()
         {
@@ -291,11 +400,122 @@ public class SpotterSwingView extends SpotterView
                     list, value, index, selected, focus);
                 UserProfile profile = (UserProfile)value;
                 label.putClientProperty("html.disable", true);
+                int tab = sections.getSelectedIndex();
+                int count = unread.getOrDefault(
+                    new Activity(controller.getCurrentUserId(), profile.getUserId(), tab), 0);
                 label.setText(profile.getName());
-                label.setBorder(new EmptyBorder(9, 10, 9, 10));
+                label.setHorizontalTextPosition(SwingConstants.LEFT);
+                label.setIcon(count > 0 ? new Badge(count)
+                    : list.getLayoutOrientation() == JList.HORIZONTAL_WRAP
+                        ? SpotterMatchPresentation.portrait(profile, 32, 32) : null);
+                label.getAccessibleContext().setAccessibleName(count == 0 ? profile.getName()
+                    : profile.getName() + ", " + count + " unread "
+                        + (tab == MESSAGES_TAB ? "messages" : "workout updates"));
+                label.setFont(new Font(FONT, Font.BOLD, 14));
+                boolean compact = list.getLayoutOrientation() == JList.HORIZONTAL_WRAP;
+                label.setBorder(compact ? new EmptyBorder(4, 8, 4, 8)
+                    : new EmptyBorder(12, 12, 12, 12));
                 return label;
             }
         });
+    }
+
+    private record LineIcon(String kind) implements Icon
+    {
+        @Override
+        public int getIconWidth()
+        {
+            return 20;
+        }
+
+        @Override
+        public int getIconHeight()
+        {
+            return 20;
+        }
+
+        @Override
+        public void paintIcon(Component component, Graphics graphics, int x, int y)
+        {
+            Graphics2D line = (Graphics2D)graphics.create();
+            line.translate(x, y);
+            line.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            line.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            line.setColor(component.isEnabled() ? component.getForeground() : MUTED);
+            var path = new java.awt.geom.Path2D.Double();
+            switch (kind)
+            {
+                case "cross" -> {
+                    line.drawLine(5, 5, 15, 15);
+                    line.drawLine(15, 5, 5, 15);
+                }
+                case "heart" -> {
+                    path.moveTo(10, 17);
+                    path.curveTo(0, 10, 1, 1, 7, 4);
+                    path.quadTo(9, 5, 10, 7);
+                    path.curveTo(15, -1, 25, 7, 10, 17);
+                    line.draw(path);
+                }
+                case "star" -> line.drawPolygon(
+                    new int[] {10, 12, 18, 14, 15, 10, 5, 6, 2, 8},
+                    new int[] {2, 8, 8, 12, 18, 15, 18, 12, 8, 8}, 10);
+                case "chat" -> {
+                    line.drawRoundRect(3, 3, 14, 11, 5, 5);
+                    path.moveTo(7, 14);
+                    path.lineTo(5, 18);
+                    path.lineTo(11, 14);
+                    line.draw(path);
+                }
+                case "profile" -> {
+                    line.drawOval(7, 2, 6, 6);
+                    line.drawArc(4, 11, 12, 12, 0, 180);
+                }
+                default -> {
+                    line.drawOval(2, 2, 16, 16);
+                    line.drawPolygon(new int[] {7, 9, 14, 12},
+                        new int[] {14, 8, 6, 12}, 4);
+                }
+            }
+            line.dispose();
+        }
+    }
+
+    private record Badge(int count) implements Icon
+    {
+        @Override
+        public int getIconWidth()
+        {
+            return Math.max(22, 10 + String.valueOf(count).length() * 9);
+        }
+
+        @Override
+        public int getIconHeight()
+        {
+            return 22;
+        }
+
+        @Override
+        public void paintIcon(Component component, Graphics graphics, int x, int y)
+        {
+            Graphics2D badge = (Graphics2D)graphics.create();
+            try
+            {
+                badge.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
+                badge.setColor(ACCENT);
+                badge.fillRoundRect(x, y, getIconWidth(), getIconHeight(), 22, 22);
+                badge.setColor(BACKGROUND);
+                badge.setFont(component.getFont().deriveFont(Font.BOLD, 12f));
+                FontMetrics metrics = badge.getFontMetrics();
+                String text = String.valueOf(count);
+                badge.drawString(text, x + (getIconWidth() - metrics.stringWidth(text)) / 2,
+                    y + (getIconHeight() - metrics.getHeight()) / 2 + metrics.getAscent());
+            }
+            finally
+            {
+                badge.dispose();
+            }
+        }
     }
 
     private static JPanel matchSidebar(JList<UserProfile> list)
@@ -304,21 +524,135 @@ public class SpotterSwingView extends SpotterView
         sidebar.setOpaque(false);
         sidebar.setPreferredSize(new Dimension(180, 0));
         JLabel title = new JLabel("Your matches");
-        title.setFont(new Font("SansSerif", Font.BOLD, 17));
+        title.setFont(new Font(FONT, Font.BOLD, 17));
         title.setForeground(INK);
         title.setLabelFor(list);
         sidebar.add(title, BorderLayout.NORTH);
-        sidebar.add(new JScrollPane(list), BorderLayout.CENTER);
+        JScrollPane matches = new JScrollPane(list);
+        matches.setBorder(BorderFactory.createLineBorder(LINE));
+        sidebar.add(matches, BorderLayout.CENTER);
         return sidebar;
     }
 
     private static JPanel matchWorkspace(JComponent content)
     {
-        JPanel workspace = new JPanel(new BorderLayout(20, 0));
-        workspace.setBackground(SURFACE);
-        workspace.setBorder(new EmptyBorder(20, 20, 20, 20));
+        JPanel workspace = new Surface(new BorderLayout(16, 8), SURFACE, CARD_RADIUS);
+        workspace.setBorder(new EmptyBorder(12, 12, 12, 12));
         workspace.add(content, BorderLayout.CENTER);
         return workspace;
+    }
+
+    private JButton screenButton(String label, int tab)
+    {
+        JButton control = button(label, "openTab" + tab);
+        control.setPreferredSize(new Dimension(76, TOUCH_TARGET));
+        control.addActionListener(event -> {
+            screenLayout.show(screens, "app");
+            if (sections.getSelectedIndex() == tab)
+            {
+                refreshNavigation();
+            }
+            else
+            {
+                sections.setSelectedIndex(tab);
+            }
+        });
+        return control;
+    }
+
+    private void refreshNavigation()
+    {
+        if (tabMotion != null)
+        {
+            tabMotion.stop();
+        }
+        int selected = sections.getSelectedIndex();
+        boolean profileScreen = (profileForm != null && profileForm.isVisible())
+            || selected == WORKOUT_TAB || selected == 3;
+        int activeTab = profileScreen ? PROFILE_TAB : selected;
+        navigation.forEach((tab, control) -> {
+            boolean active = tab == activeTab;
+            control.setForeground(active ? ACCENT : MUTED);
+            control.setBackground(active ? SELECTED : SURFACE);
+            control.setFont(control.getFont().deriveFont(13f));
+        });
+        JButton active = navigation.get(activeTab);
+        if (active == null)
+        {
+            return;
+        }
+        if (Boolean.getBoolean("spotter.reduceMotion") || !active.isShowing())
+        {
+            active.setFont(active.getFont().deriveFont(15f));
+            return;
+        }
+        long started = System.nanoTime();
+        tabMotion = new Timer(16, event -> {
+            double progress = Math.min(1, (System.nanoTime() - started) / 180_000_000.0);
+            active.setFont(active.getFont().deriveFont((float)(13 + progress * 2)));
+            if (progress == 1)
+            {
+                ((Timer)event.getSource()).stop();
+            }
+        });
+        tabMotion.start();
+    }
+
+    private void moveSidebar(JPanel sidebar, JPanel workspace)
+    {
+        boolean compact = panel.getWidth() > 0 && panel.getWidth() < 640;
+        matches.setLayoutOrientation(compact ? JList.HORIZONTAL_WRAP : JList.VERTICAL);
+        matches.setVisibleRowCount(compact ? 1 : -1);
+        matches.setFixedCellWidth(compact ? 112 : -1);
+        matches.setFixedCellHeight(compact ? TOUCH_TARGET : -1);
+        JScrollPane scroll = (JScrollPane)SwingUtilities.getAncestorOfClass(
+            JScrollPane.class, matches);
+        scroll.setVerticalScrollBarPolicy(compact ? ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER
+            : ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
+        sidebar.setPreferredSize(compact ? new Dimension(0, 82) : new Dimension(176, 0));
+        workspace.add(sidebar, compact ? BorderLayout.NORTH : BorderLayout.WEST);
+        workspace.revalidate();
+        workspace.repaint();
+    }
+
+    private static JLabel screenTitle(String text)
+    {
+        JLabel title = new JLabel(text);
+        title.setForeground(INK);
+        title.setFont(new Font(FONT, Font.BOLD, 23));
+        return title;
+    }
+
+    private static JScrollPane textSurface(JTextArea content)
+    {
+        JScrollPane surface = new JScrollPane(content);
+        surface.setBorder(BorderFactory.createLineBorder(LINE));
+        return surface;
+    }
+
+    private static class Surface extends JPanel
+    {
+        private final Color color;
+        private final int radius;
+
+        Surface(LayoutManager layout, Color color, int radius)
+        {
+            super(layout);
+            this.color = color;
+            this.radius = radius;
+            setOpaque(false);
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics)
+        {
+            super.paintComponent(graphics);
+            Graphics2D fill = (Graphics2D)graphics.create();
+            fill.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            fill.setColor(color);
+            fill.fillRoundRect(0, 0, getWidth(), getHeight(), radius, radius);
+            fill.dispose();
+        }
     }
 
     /**
@@ -330,43 +664,43 @@ public class SpotterSwingView extends SpotterView
     {
         workoutHistory.setName("workoutHistory");
         workoutHistory.setEditable(false);
-        workoutHistory.setBackground(BACKGROUND);
+        workoutHistory.setBackground(FIELD);
         workoutHistory.setForeground(INK);
-        workoutHistory.setFont(new Font("SansSerif", Font.PLAIN, 16));
+        workoutHistory.setFont(new Font(FONT, Font.PLAIN, 16));
         workoutHistory.setLineWrap(true);
         workoutHistory.setWrapStyleWord(true);
         workoutHistory.setMargin(new Insets(16, 16, 16, 16));
         workoutHistory.setText("No completed workouts yet.");
 
-        JPanel historyPanel = new JPanel(new BorderLayout());
+        JPanel historyPanel = new JPanel(new BorderLayout(0, 12));
         historyPanel.setOpaque(false);
-        historyPanel.add(new JScrollPane(workoutHistory), BorderLayout.CENTER);
+        historyPanel.add(screenTitle("Completed workouts"), BorderLayout.NORTH);
+        historyPanel.add(textSurface(workoutHistory), BorderLayout.CENTER);
         return historyPanel;
     }
 
     private JPanel workoutPanel()
     {
         workout.setName("workout");
-        workout.setBackground(BACKGROUND);
+        workout.setBackground(FIELD);
         workout.setForeground(INK);
         workout.setEditable(false);
         workout.setLineWrap(true);
         workout.setWrapStyleWord(true);
-        workout.setFont(new Font("SansSerif", Font.PLAIN, 17));
+        workout.setFont(new Font(FONT, Font.PLAIN, 17));
         workout.setMargin(new Insets(16, 16, 16, 16));
         workout.setText("Select a mutual match to see your workout.");
 
-        JPanel counts = new JPanel(new GridLayout(1, 3, 12, 0));
+        JPanel counts = new JPanel(new GridLayout(1, 3, 8, 0));
         counts.setOpaque(false);
         counts.add(exerciseField("Sets", "exerciseSets", exerciseSets));
         counts.add(exerciseField("Reps", "exerciseReps", exerciseReps));
         counts.add(exerciseField("Weight (lb)", "exerciseWeight", exerciseWeight));
-        addExercise.setPreferredSize(new Dimension(156, 44));
-        JPanel action = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
+        addExercise.setPreferredSize(new Dimension(128, 44));
+        JPanel action = new JPanel(new GridLayout(1, 2, 8, 0));
         action.setOpaque(false);
         action.add(addExercise);
         completeWorkout.setPreferredSize(new Dimension(190, 44));
-        action.add(Box.createHorizontalStrut(10));
         action.add(completeWorkout);
 
         JPanel fields = new JPanel(new GridLayout(0, 1, 0, 8));
@@ -376,7 +710,8 @@ public class SpotterSwingView extends SpotterView
         fields.add(action);
         JPanel routine = new JPanel(new BorderLayout(0, 16));
         routine.setOpaque(false);
-        routine.add(new JScrollPane(workout), BorderLayout.CENTER);
+        routine.add(routineTitle, BorderLayout.NORTH);
+        routine.add(textSurface(workout), BorderLayout.CENTER);
         routine.add(fields, BorderLayout.SOUTH);
         return routine;
     }
@@ -387,7 +722,7 @@ public class SpotterSwingView extends SpotterView
         label.setForeground(INK);
         label.setLabelFor(field);
         field.setName(name);
-        field.setBackground(BACKGROUND);
+        field.setBackground(FIELD);
         field.setForeground(INK);
         field.setCaretColor(ACCENT);
         field.setDisabledTextColor(MUTED);
@@ -460,70 +795,40 @@ public class SpotterSwingView extends SpotterView
 
     private void showCreateProfile()
     {
-        JTextField[] fields = new JTextField[6];
-        String[] labels = { "Name", "Age", "Goal (optional)", "Gym (optional)",
-            "Preferred time (optional)", "About me (optional)" };
-        JComboBox<String> gym = new JComboBox<>(new String[] {
-            "", "War Memorial Hall", "McComas Hall", "Venture Out Center",
-            "Rec Sports Field House", "Washington Street Courts",
-            "Prairie Quad Fitness Park", "VT Intramural Fields",
-            "Sand Volleyball Courts", "VT Golf Course", "Disc Golf Course",
-            "Drillfield", "Roller Hockey Rink", "Venture Out Challenge Course",
-            "Blacksburg Health & Fitness at The Weight Club", "Anytime Fitness",
-            "Zeffer Fitness", "460 Fitness", "Blacksburg Boxing and Fitness",
-            "In Balance Yoga", "Blacksburg Community Center",
-            "Crimper's Climbing Gym", "Blacksburg Aquatic Center",
-            "Christiansburg Aquatic Center" });
-        gym.setEditable(true);
-        gym.setPreferredSize(new Dimension(260, 28));
-        gym.setToolTipText("Facilities from the supplied VT/Blacksburg list; or type your own.");
-        JPanel form = new JPanel(new GridLayout(0, 2, 8, 8));
-        for (int i = 0; i < 6; i++)
+        if (profileForm == null)
         {
-            fields[i] = new JTextField();
-            form.add(new JLabel(labels[i]));
-            form.add(i == 3 ? gym : fields[i]);
+            profileForm = new SpotterProfileForm(nearby, this::nextProfileId, user -> {
+                if (!createDemoProfile(user))
+                {
+                    return false;
+                }
+                closeProfileForm();
+                sections.setSelectedIndex(PROFILE_TAB);
+                return true;
+            }, this::closeProfileForm);
+            screens.add(profileForm, "createProfile");
         }
-        JComboBox<String> activity = new JComboBox<>(new String[] {
-            "Running", "Swimming", "Strength training", "Cycling", "Basketball",
-            "Volleyball", "Badminton", "Pickleball", "Tennis", "Table tennis",
-            "Racquetball", "Squash", "Boxing", "Yoga", "Pilates", "Dance",
-            "CrossFit", "Bouldering", "Climbing", "Soccer", "Flag football",
-            "Ultimate frisbee", "Golf", "Disc golf", "Roller hockey",
-            "Calisthenics" });
-        JComboBox<String> level = new JComboBox<>(new String[] {
-            "Beginner", "Intermediate", "Advanced" });
-        form.add(new JLabel("Workout interest"));
-        form.add(activity);
-        form.add(new JLabel("Experience"));
-        form.add(level);
-        while (JOptionPane.showConfirmDialog(panel, form, "Create demo profile",
-            JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION)
+        screenLayout.show(screens, "createProfile");
+        refreshNavigation();
+        profileForm.focusName();
+    }
+
+    private void closeProfileForm()
+    {
+        screens.remove(profileForm);
+        profileForm = null;
+        screenLayout.show(screens, "app");
+        refreshNavigation();
+    }
+
+    private int nextProfileId()
+    {
+        int id = 1;
+        while (sessions.containsKey(id))
         {
-            try
-            {
-                int userId = 1;
-                while (sessions.containsKey(userId))
-                {
-                    userId++;
-                }
-                UserProfile user = new UserProfile(userId,
-                    fields[0].getText(), Integer.parseInt(fields[1].getText().trim()),
-                    java.util.Map.of((String)activity.getSelectedItem(),
-                        (String)level.getSelectedItem()), fields[2].getText(),
-                    gym.getEditor().getItem().toString(), fields[4].getText(), fields[5].getText());
-                if (createDemoProfile(user))
-                {
-                    return;
-                }
-            }
-            catch (IllegalArgumentException exception)
-            {
-                JOptionPane.showMessageDialog(panel,
-                    "Enter a name and a positive whole-number age.",
-                    "Check profile", JOptionPane.ERROR_MESSAGE);
-            }
+            id++;
         }
+        return id;
     }
 
     public boolean createDemoProfile(UserProfile user)
@@ -543,29 +848,98 @@ public class SpotterSwingView extends SpotterView
     {
         JButton result = new JButton(text);
         result.setName(componentName);
-        result.setUI(new javax.swing.plaf.basic.BasicButtonUI());
-        result.setOpaque(true);
-        boolean primary = !componentName.equals("pass") && !componentName.equals("create");
-        result.setBackground(primary ? ACCENT : SURFACE);
-        result.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(LINE),
-            new EmptyBorder(8, 12, 8, 12)));
-        result.setFont(new Font("SansSerif", Font.BOLD, 16));
-        result.setForeground(primary ? SURFACE : INK);
+        result.setUI(new javax.swing.plaf.basic.BasicButtonUI()
+        {
+            @Override
+            public void paint(Graphics graphics, JComponent component)
+            {
+                Graphics2D fill = (Graphics2D)graphics.create();
+                fill.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
+                int width = component.getWidth();
+                int height = component.getHeight();
+                fill.setColor(result.isEnabled() ? result.getBackground() : FIELD);
+                fill.fillRoundRect(1, 1, width - 2, height - 2, height, height);
+                if (result.getModel().isArmed())
+                {
+                    fill.setColor(new Color(0x33000000, true));
+                    fill.fillRoundRect(1, 1, width - 2, height - 2, height, height);
+                }
+                if (result.isEnabled() && result.getBackground().equals(ACCENT))
+                {
+                    fill.setColor(new Color(0x44C6FF00, true));
+                    fill.drawRoundRect(0, 0, width - 1, height - 1, height, height);
+                }
+                if (result.hasFocus() || !Boolean.TRUE.equals(
+                    result.getClientProperty("spotter.navigation")))
+                {
+                    fill.setColor(result.hasFocus() ? ACCENT : LINE);
+                    fill.drawRoundRect(1, 1, width - 3, height - 3, height, height);
+                }
+                fill.dispose();
+                super.paint(graphics, component);
+            }
+        });
+        result.setContentAreaFilled(false);
+        result.setOpaque(false);
+        boolean primary = componentName.equals("like") || componentName.equals("send")
+            || componentName.equals("addExercise");
+        result.setBackground(primary ? ACCENT : FIELD);
+        result.setBorder(new EmptyBorder(8, 10, 8, 10));
+        result.setFont(new Font(FONT, Font.BOLD, 14));
+        result.setForeground(primary ? BACKGROUND : INK);
         result.setPreferredSize(new Dimension(100, 48));
         return result;
     }
 
     private void swipe(SwipeAction action)
     {
-        controller.handleSwipe(action);
-        updates.firePropertyChange("swipe", null, null);
+        UserProfile partner = candidate;
         card.play(action);
+        boolean matched = controller.handleSwipe(action);
+        if (matched && partner != null)
+        {
+            updates.firePropertyChange("match", controller.getCurrentUserId(), partner.getUserId());
+            card.afterSwipe = () -> showMatchOverlay(partner);
+        }
+        else
+        {
+            updates.firePropertyChange("swipe", null, null);
+        }
+    }
+
+    private void showMatchOverlay(UserProfile partner)
+    {
+        JRootPane root = SwingUtilities.getRootPane(panel);
+        if (root == null || partner == null)
+        {
+            return;
+        }
+        Component previous = root.getGlassPane();
+        Runnable dismiss = () -> {
+            root.getGlassPane().setVisible(false);
+            root.setGlassPane(previous);
+        };
+        UserProfile own = sessions.get(controller.getCurrentUserId()).getCurrentUser();
+        root.setGlassPane(new SpotterMatchPresentation(own, partner, () -> {
+            dismiss.run();
+            openConversation(partner);
+        }, dismiss));
+        root.getGlassPane().setVisible(true);
+    }
+
+    private void openConversation(UserProfile partner)
+    {
+        sections.setSelectedIndex(MESSAGES_TAB);
+        matches.setSelectedValue(partner, true);
     }
 
     private void updateComposer()
     {
-        boolean selected = matches.getSelectedValue() != null;
+        UserProfile partner = matches.getSelectedValue();
+        boolean selected = partner != null;
+        conversationTitle.setText(selected ? partner.getName() : "Messages");
+        routineTitle.setText(selected ? "Routine with " + partner.getName() : "Shared workout");
         message.setEnabled(selected);
         send.setEnabled(selected);
         addExercise.setEnabled(selected);
@@ -587,6 +961,56 @@ public class SpotterSwingView extends SpotterView
         }
     }
 
+    private void markOpenActivityRead()
+    {
+        UserProfile selected = matches.getSelectedValue();
+        if (selected != null)
+        {
+            unread.remove(new Activity(controller.getCurrentUserId(),
+                selected.getUserId(), sections.getSelectedIndex()));
+        }
+        refreshBadges();
+    }
+
+    private void recordActivity(int sender, int recipient, int tab)
+    {
+        UserProfile selected = matches.getSelectedValue();
+        boolean open = recipient == controller.getCurrentUserId()
+            && sections.getSelectedIndex() == tab
+            && selected != null && selected.getUserId() == sender;
+        if (!open)
+        {
+            unread.merge(new Activity(recipient, sender, tab), 1, Integer::sum);
+            refreshBadges();
+        }
+    }
+
+    private void refreshBadges()
+    {
+        updateTabCount(MESSAGES_TAB, "Messages");
+        updateTabCount(WORKOUT_TAB, "Shared workout");
+        matches.repaint();
+    }
+
+    private void updateTabCount(int tab, String title)
+    {
+        int userId = controller.getCurrentUserId();
+        int total = unread.entrySet().stream()
+            .filter(entry -> entry.getKey().recipient() == userId && entry.getKey().tab() == tab)
+            .mapToInt(Map.Entry::getValue).sum();
+        sections.setTitleAt(tab, total == 0 ? title : title + " (" + total + ")");
+        JButton chatTab = navigation.get(tab);
+        if (chatTab != null && tab == MESSAGES_TAB)
+        {
+            chatTab.setText(total == 0 ? "Chat" : "Chat " + total);
+            chatTab.getAccessibleContext().setAccessibleName(sections.getTitleAt(tab));
+        }
+        if (tab == WORKOUT_TAB && workoutShortcut != null)
+        {
+            workoutShortcut.setText(sections.getTitleAt(tab));
+        }
+    }
+
     private void refreshConversation(PropertyChangeEvent event)
     {
         if (!SwingUtilities.isEventDispatchThread())
@@ -594,11 +1018,16 @@ public class SpotterSwingView extends SpotterView
             SwingUtilities.invokeLater(() -> refreshConversation(event));
             return;
         }
+        if (closed)
+        {
+            return;
+        }
         UserProfile selected = matches.getSelectedValue();
         int userId = controller.getCurrentUserId();
         int sender = (Integer)event.getOldValue();
         int recipient = (Integer)event.getNewValue();
-        if (!closed && selected != null
+        recordActivity(sender, recipient, MESSAGES_TAB);
+        if (selected != null
             && ((userId == sender && selected.getUserId() == recipient)
                 || (userId == recipient && selected.getUserId() == sender)))
         {
@@ -608,12 +1037,13 @@ public class SpotterSwingView extends SpotterView
 
     private void refreshPeer(PropertyChangeEvent event)
     {
+        if (closed)
+        {
+            return;
+        }
         if ("history".equals(event.getPropertyName()))
         {
-            if (!closed)
-            {
-                refreshWorkoutHistory();
-            }
+            refreshWorkoutHistory();
             return;
         }
         if ("workout".equals(event.getPropertyName()))
@@ -622,6 +1052,7 @@ public class SpotterSwingView extends SpotterView
             int userId = controller.getCurrentUserId();
             int author = (Integer)event.getOldValue();
             int partner = (Integer)event.getNewValue();
+            recordActivity(author, partner, WORKOUT_TAB);
             if (selected != null && ((userId == author && selected.getUserId() == partner)
                 || (userId == partner && selected.getUserId() == author)))
             {
@@ -635,6 +1066,15 @@ public class SpotterSwingView extends SpotterView
         }
         controller.displayNextProfile();
         controller.displayMatches();
+        if ("match".equals(event.getPropertyName())
+            && controller.getCurrentUserId() == (Integer)event.getNewValue())
+        {
+            MainLogic partner = sessions.get((Integer)event.getOldValue());
+            if (partner != null)
+            {
+                showMatchOverlay(partner.getCurrentUser());
+            }
+        }
     }
 
     private void addAccount(UserProfile user)
@@ -650,38 +1090,42 @@ public class SpotterSwingView extends SpotterView
     @Override
     public void showProfile(UserProfile profile)
     {
+        candidate = profile;
         boolean available = profile != null;
         candidateAvailable = available;
         updateSwipeButtons();
-        avatar.setIcon(null);
-        if (available)
-        {
-            String file = java.util.Map.of(1, "demo-1.jpg", 2, "demo-2.jpg",
-                3, "demo-7.jpg", 4, "demo-3.jpg").get(profile.getUserId());
-            java.net.URL resource = file == null ? null : getClass().getResource("photos/" + file);
-            if (resource != null)
-            {
-                ImageIcon original = new ImageIcon(resource);
-                if (original.getIconWidth() > 0 && original.getIconHeight() > 0)
-                {
-                    avatar.setIcon(profilePortrait(original));
-                }
-            }
-        }
+        ImageIcon photo = available ? SpotterProfilePhoto.icon(profile) : null;
+        avatar.setIcon(photo == null || photo.getIconWidth() < 1 || photo.getIconHeight() < 1
+            ? null : profilePortrait(photo));
         avatar.setText(avatar.getIcon() != null ? "" : available ? profile.getName().substring(0, 1).toUpperCase() : "-");
-        name.setText(available ? profile.getName() + ", " + profile.getAge() : "All caught up");
+        trainingChips.removeAll();
+        details.getAccessibleContext().setAccessibleDescription(null);
+        name.setText(available ? profile.getName() + ", " + profile.getAge() : "ALL CAUGHT UP");
         name.setToolTipText(available ? "Profile: " + name.getText() : null);
         if (!available)
         {
-            details.setText("No eligible profiles left. Try another demo account.");
+            details.setText("You’ve seen every eligible training partner. Try another demo account.");
             return;
         }
+        if (nearby)
+        {
+            double distance = SpotterApp.demoDistanceKm(
+                sessions.get(controller.getCurrentUserId()).getCurrentUser(), profile);
+            if (Double.isFinite(distance))
+            {
+                addTrainingChip(String.format(java.util.Locale.ROOT, "%.1f km", distance));
+            }
+        }
         var interests = new java.util.StringJoiner(", ");
-        profile.getWorkoutExperience().forEach((activity, level) ->
-            interests.add(activity + " (" + level + ")"));
+        profile.getWorkoutExperience().forEach((activity, level) -> {
+            interests.add(activity + " (" + level + ")");
+            addTrainingChip(activity);
+        });
+        trainingChips.revalidate();
+        trainingChips.repaint();
         StringBuilder bio = new StringBuilder();
         appendProfileDetail(bio, "", profile.getBio());
-        appendProfileDetail(bio, "Training", interests.toString());
+        details.getAccessibleContext().setAccessibleDescription("Training: " + interests);
         appendProfileDetail(bio, "Goal", profile.getGoal());
         appendProfileDetail(bio, "Gym", profile.getGym());
         appendProfileDetail(bio, "Preferred time", profile.getPreferredTime());
@@ -696,13 +1140,25 @@ public class SpotterSwingView extends SpotterView
         like.setEnabled(ready);
     }
 
+    private void addTrainingChip(String text)
+    {
+        JPanel pill = new Surface(new BorderLayout(), FIELD, 24);
+        pill.setBorder(new EmptyBorder(4, 12, 4, 12));
+        JLabel label = new JLabel(text);
+        label.putClientProperty("html.disable", true);
+        label.setForeground(INK);
+        pill.add(label);
+        card.installDrag(pill);
+        trainingChips.add(pill);
+    }
+
     private static void appendProfileDetail(StringBuilder bio, String label, String value)
     {
         if (!value.isBlank())
         {
             if (bio.length() > 0)
             {
-                bio.append("\n\n");
+                bio.append("\n");
             }
             if (!label.isEmpty())
             {
@@ -727,6 +1183,8 @@ public class SpotterSwingView extends SpotterView
                 RenderingHints.VALUE_INTERPOLATION_BICUBIC);
             graphics.setClip(new java.awt.geom.RoundRectangle2D.Double(0, 0, PORTRAIT_WIDTH,
                 PORTRAIT_HEIGHT, 24, 24));
+            graphics.setClip(new java.awt.geom.RoundRectangle2D.Double(
+                0, 0, PORTRAIT_WIDTH, PORTRAIT_HEIGHT, 32, 32));
             graphics.drawImage(source.getImage(), (PORTRAIT_WIDTH - width) / 2,
                 (int)((PORTRAIT_HEIGHT - height) * 0.30), width, height, null);
         }
@@ -750,10 +1208,25 @@ public class SpotterSwingView extends SpotterView
             return;
         }
         matchItems.clear();
+        matchGallery.removeAll();
         for (UserProfile profile : profiles)
         {
             matchItems.addElement(profile);
+            JButton contact = button(profile.getName(), "openMatch");
+            contact.setPreferredSize(new Dimension(122, 106));
+            contact.setIcon(SpotterMatchPresentation.portrait(profile, 48, 48));
+            contact.setVerticalTextPosition(SwingConstants.BOTTOM);
+            contact.setHorizontalTextPosition(SwingConstants.CENTER);
+            contact.addActionListener(event -> openConversation(profile));
+            matchGallery.add(contact);
         }
+        if (profiles.isEmpty())
+        {
+            JLabel empty = screenTitle("No matches yet");
+            matchGallery.add(empty);
+        }
+        matchGallery.revalidate();
+        matchGallery.repaint();
         if (selected != null && profiles.contains(selected))
         {
             matches.setSelectedValue(selected, true);
@@ -764,16 +1237,40 @@ public class SpotterSwingView extends SpotterView
 
     private void showChatPrompt(List<UserProfile> profiles)
     {
-        conversation.setText(profiles.isEmpty()
-            ? "No matches yet. A match needs two likes." : "Select a match to chat.");
+        String prompt = profiles.isEmpty()
+            ? "No matches yet. A match needs two likes." : "Select a match to chat.";
+        conversation.setText(prompt);
+        chatBubbles.setEmptyMessage(prompt);
         updateComposer();
     }
 
     @Override
     public void showChat(List<String> messages)
     {
+        List<String> display = messages.stream().map(this::withSenderName).toList();
         conversation.setText(messages.isEmpty() ? "Say hello to your gym partner."
-            : String.join("\n\n", messages.stream().map(this::withSenderName).toList()));
+            : String.join("\n\n", display));
+        if (messages.isEmpty())
+        {
+            chatBubbles.setEmptyMessage(conversation.getText());
+        }
+        else
+        {
+            int activeUser = controller.getCurrentUserId();
+            List<SpotterChatPresentation.Row> rows = new java.util.ArrayList<>();
+            for (int index = 0; index < messages.size(); index++)
+            {
+                String original = messages.get(index);
+                int split = original.indexOf(": ");
+                String rendered = display.get(index);
+                int renderedSplit = rendered.indexOf(": ");
+                rows.add(new SpotterChatPresentation.Row(
+                    renderedSplit < 0 ? "" : rendered.substring(0, renderedSplit),
+                    split < 0 ? rendered : original.substring(split + 2),
+                    split >= 0 && original.substring(0, split).equals(String.valueOf(activeUser))));
+            }
+            chatBubbles.setRows(rows);
+        }
     }
 
     private String withSenderName(String message)
@@ -816,6 +1313,7 @@ public class SpotterSwingView extends SpotterView
         }
         status.setForeground(INK);
         status.setText(text);
+        status.setVisible(!text.isBlank());
     }
 
     @Override
@@ -823,6 +1321,7 @@ public class SpotterSwingView extends SpotterView
     {
         status.setForeground(ACCENT);
         status.setText(text);
+        status.setVisible(true);
     }
 
     public JPanel getPanel()
@@ -832,37 +1331,180 @@ public class SpotterSwingView extends SpotterView
 
     SpotterSwingView openPeerView(int userId)
     {
-        return new SpotterSwingView(sessions, userId, updates);
+        return new SpotterSwingView(sessions, userId, updates, nearby);
     }
 
     void close()
     {
         closed = true;
         card.stopFeedback();
+        if (tabMotion != null)
+        {
+            tabMotion.stop();
+        }
         updates.removePropertyChangeListener(updateListener);
         chat.removeMessageListener(messageListener);
     }
 
-    private final class SwipeCard extends JPanel
+    private static final class DiscoveryPhoto extends JLabel
     {
-        private static final long FEEDBACK_NANOS = 680_000_000L;
-        private static final Color LIKE_COLOR = new Color(0xC7FC7B);
-        private static final Color PASS_COLOR = new Color(0xFFC49B);
+        DiscoveryPhoto()
+        {
+            super("S", SwingConstants.CENTER);
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics)
+        {
+            Graphics2D image = (Graphics2D)graphics.create();
+            try
+            {
+                int width = getWidth();
+                int height = getHeight();
+                image.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
+                image.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                image.clip(new java.awt.geom.RoundRectangle2D.Double(
+                    0, 0, width, height, 24, 24));
+                image.setColor(SURFACE);
+                image.fillRect(0, 0, width, height);
+                if (getIcon() instanceof ImageIcon portrait)
+                {
+                    double scale = Math.max((double)width / portrait.getIconWidth(),
+                        (double)height / portrait.getIconHeight());
+                    int scaledWidth = (int)Math.ceil(portrait.getIconWidth() * scale);
+                    int scaledHeight = (int)Math.ceil(portrait.getIconHeight() * scale);
+                    image.drawImage(portrait.getImage(), (width - scaledWidth) / 2,
+                        (int)((height - scaledHeight) * 0.25), scaledWidth, scaledHeight, null);
+                }
+                else
+                {
+                    image.setFont(getFont());
+                    image.setColor(MUTED);
+                    image.drawString(getText(),
+                        (width - image.getFontMetrics().stringWidth(getText())) / 2, height / 3);
+                }
+                image.setPaint(new GradientPaint(0, height * 0.40f,
+                    new Color(0x00121316, true), 0, height, BACKGROUND));
+                image.fillRect(0, 0, width, height);
+            }
+            finally
+            {
+                image.dispose();
+            }
+        }
+    }
+
+    private final class SwipeCard extends Surface
+    {
+        private static final long FEEDBACK_NANOS = 300_000_000L;
         private final boolean reducedMotion = Boolean.getBoolean("spotter.reduceMotion");
         private final Timer feedback = new Timer(16, event -> advanceFeedback());
         private long started;
         private double progress;
         private SwipeAction action;
+        private int dragStart;
+        private int dragOffset;
+        private int releaseOffset;
+        private java.awt.image.BufferedImage outgoing;
+        private Runnable afterSwipe;
 
         SwipeCard()
         {
-            super(new BorderLayout(12, 12));
+            super(new BorderLayout(12, 12), SURFACE, 26);
             setName("discoveryCard");
+        }
+
+        void installDrag(JComponent hitArea)
+        {
+            MouseAdapter gesture = new MouseAdapter()
+            {
+                @Override
+                public void mousePressed(MouseEvent event)
+                {
+                    if (action == null)
+                    {
+                        feedback.stop();
+                        dragOffset = 0;
+                        dragStart = swipeX(event);
+                    }
+                }
+
+                @Override
+                public void mouseDragged(MouseEvent event)
+                {
+                    if (like.isEnabled())
+                    {
+                        dragOffset = swipeX(event) - dragStart;
+                        repaint();
+                    }
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent event)
+                {
+                    if (!like.isEnabled())
+                    {
+                        return;
+                    }
+                    if (Math.abs(dragOffset) >= 72)
+                    {
+                        swipe(dragOffset > 0 ? SwipeAction.RIGHT : SwipeAction.LEFT);
+                    }
+                    else if (!reducedMotion && dragOffset != 0)
+                    {
+                        releaseOffset = dragOffset;
+                        started = System.nanoTime();
+                        feedback.restart();
+                    }
+                    else
+                    {
+                        dragOffset = 0;
+                        repaint();
+                    }
+                }
+            };
+            attachGesture(hitArea, gesture);
+        }
+
+        private int swipeX(MouseEvent event)
+        {
+            return SwingUtilities.convertPoint(event.getComponent(), event.getPoint(), this).x;
+        }
+
+        private void attachGesture(Component component, MouseAdapter gesture)
+        {
+            component.addMouseListener(gesture);
+            component.addMouseMotionListener(gesture);
+            if (component instanceof Container container)
+            {
+                for (Component child : container.getComponents())
+                {
+                    attachGesture(child, gesture);
+                }
+            }
         }
 
         void play(SwipeAction swipe)
         {
             action = swipe;
+            releaseOffset = dragOffset;
+            dragOffset = 0;
+            if (avatar.getWidth() > 0 && avatar.getHeight() > 0)
+            {
+                outgoing = new java.awt.image.BufferedImage(avatar.getWidth(), avatar.getHeight(),
+                    java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                Graphics2D capture = outgoing.createGraphics();
+                try
+                {
+                    avatar.printAll(capture);
+                }
+                finally
+                {
+                    capture.dispose();
+                }
+            }
             started = System.nanoTime();
             progress = 0;
             feedback.restart();
@@ -874,90 +1516,132 @@ public class SpotterSwingView extends SpotterView
         {
             feedback.stop();
             action = null;
+            outgoing = null;
+            dragOffset = 0;
+            afterSwipe = null;
             updateSwipeButtons();
             repaint();
         }
 
         private void advanceFeedback()
         {
-            progress = Math.min(1, (double)(System.nanoTime() - started) / FEEDBACK_NANOS);
+            double elapsed = System.nanoTime() - started;
+            long duration = action == null ? 160_000_000L : FEEDBACK_NANOS;
+            progress = Math.min(1, elapsed / duration);
             if (progress >= 1)
             {
+                Runnable finished = afterSwipe;
                 stopFeedback();
+                if (finished != null)
+                {
+                    finished.run();
+                }
+                return;
             }
-            else
+            if (action == null)
             {
-                repaint();
+                dragOffset = (int)Math.round(releaseOffset * Math.pow(1 - progress, 3));
             }
+            repaint();
         }
 
         @Override
         protected void paintChildren(Graphics graphics)
         {
             super.paintChildren(graphics);
-            if (action == null)
+            if (action == null && dragOffset == 0)
             {
                 return;
             }
-            boolean liked = action == SwipeAction.RIGHT;
-            int direction = liked ? 1 : -1;
-            double slide = reducedMotion ? 0 : Math.max(0, (progress - 0.32) / 0.68);
-            double eased = slide * slide * (3 - 2 * slide);
-            int width = getWidth();
-            int height = getHeight();
-            Graphics2D overlay = (Graphics2D)graphics.create();
+
+            Rectangle photoArea = avatar.getBounds();
+            Graphics2D motion = (Graphics2D)graphics.create();
             try
             {
-                overlay.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
-                    RenderingHints.VALUE_ANTIALIAS_ON);
-                overlay.translate(direction * (int)(eased * width), 0);
-                overlay.setColor(liked ? LIKE_COLOR : PASS_COLOR);
-                overlay.fillRect(0, 0, width, height);
+                motion.clip(photoArea);
+                motion.translate(photoArea.x, photoArea.y);
+                int width = photoArea.width;
+                int height = photoArea.height;
+                if (action == null)
+                {
+                    motion.setColor(SURFACE);
+                    motion.fillRect(0, 0, width, height);
+                    movePortrait(motion, dragOffset * .35, width, height);
+                    avatar.paint(motion);
+                    if (Math.abs(dragOffset) >= 24)
+                    {
+                        paintStamp(motion, dragOffset > 0);
+                    }
+                    return;
+                }
 
-                overlay.setColor(new Color(30, 39, 34, 65));
-                overlay.setStroke(new BasicStroke(2f));
-                overlay.drawRoundRect(24, 24, width - 48, height - 48, 36, 36);
-                overlay.drawRoundRect(36, 36, width - 72, height - 72, 26, 26);
-
-                overlay.setColor(INK);
-                int centerX = width / 2;
-                int centerY = height / 2;
-                paintMark(overlay, centerX, centerY - 58, liked);
-                String label = liked ? "LIKED!" : "PASSED…";
-                overlay.setFont(new Font("SansSerif", Font.BOLD, 78));
-                overlay.drawString(label,
-                    centerX - overlay.getFontMetrics().stringWidth(label) / 2, centerY + 77);
+                int direction = action == SwipeAction.RIGHT ? 1 : -1;
+                double eased = 1 - Math.pow(1 - progress, 3);
+                if (reducedMotion)
+                {
+                    if (outgoing != null)
+                    {
+                        motion.drawImage(outgoing, 0, 0, width, height, null);
+                    }
+                }
+                else
+                {
+                    Graphics2D incoming = (Graphics2D)motion.create();
+                    try
+                    {
+                        float shade = (float)(.38 * (1 - eased));
+                        incoming.setColor(new Color(0f, 0f, 0f, shade));
+                        incoming.fillRect(0, 0, width, height);
+                    }
+                    finally
+                    {
+                        incoming.dispose();
+                    }
+                    double start = releaseOffset * .35;
+                    movePortrait(motion, start + (direction * width * 1.12 - start) * eased,
+                        width, height);
+                    if (outgoing != null)
+                    {
+                        motion.drawImage(outgoing, 0, 0, width, height, null);
+                    }
+                }
+                paintStamp(motion, direction > 0);
             }
             finally
             {
-                overlay.dispose();
+                motion.dispose();
             }
         }
 
-        private static void paintMark(Graphics2D graphics, int x, int y, boolean liked)
+        private void movePortrait(Graphics2D graphics, double shift, int width, int height)
         {
-            graphics.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            graphics.drawOval(x - 42, y - 42, 84, 84);
-            if (liked)
+            if (!reducedMotion)
             {
-                var heart = new java.awt.geom.Path2D.Double();
-                heart.moveTo(x, y + 25);
-                heart.curveTo(x - 52, y - 12, x - 16, y - 34, x, y - 11);
-                heart.curveTo(x + 16, y - 34, x + 52, y - 12, x, y + 25);
-                graphics.fill(heart);
+                graphics.translate(shift, 0);
+                double tilt = Math.max(-.19, Math.min(.19, shift / 650));
+                graphics.rotate(tilt, width / 2.0, height * .8);
             }
-            else
-            {
-                graphics.drawLine(x + 22, y, x - 22, y);
-                graphics.drawLine(x - 22, y, x - 5, y - 14);
-                graphics.drawLine(x - 22, y, x - 5, y + 14);
-            }
+        }
+
+        private void paintStamp(Graphics2D graphics, boolean liked)
+        {
+            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_ON);
+            graphics.setFont(new Font(FONT, Font.BOLD | Font.ITALIC, 30));
+            String label = liked ? "LIKE" : "NOPE";
+            int width = graphics.getFontMetrics().stringWidth(label) + 24;
+            graphics.setColor(new Color(0xDF121316, true));
+            graphics.fillRoundRect(20, 20, width, 46, 12, 12);
+            graphics.setColor(liked ? ACCENT : INK);
+            graphics.drawRoundRect(20, 20, width, 46, 12, 12);
+            graphics.drawString(label, 32, 53);
         }
     }
 
-    private void showWindow(int offset)
+    private void showWindow(int side, String title)
     {
-        JFrame window = new JFrame("Spotter - Gym partners");
+        UserProfile user = sessions.get(controller.getCurrentUserId()).getCurrentUser();
+        JFrame window = new JFrame(title + " · " + user.getName());
         window.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         window.addWindowListener(new WindowAdapter()
         {
@@ -969,18 +1653,31 @@ public class SpotterSwingView extends SpotterView
         });
         window.setContentPane(panel);
         window.pack();
-        window.setMinimumSize(new Dimension(900, 800));
-        window.setLocationRelativeTo(null);
-        window.setLocation(window.getX() + offset, window.getY() + offset);
+        window.setMinimumSize(new Dimension(390, 648));
+        Rectangle usable = GraphicsEnvironment.getLocalGraphicsEnvironment()
+            .getMaximumWindowBounds();
+        int width = Math.min(510, usable.width);
+        int height = Math.min(870, usable.height);
+        window.setSize(width, height);
+        int center = usable.x + (usable.width - width) / 2;
+        int offset = usable.width >= width * 2 + 24 ? (width + 24) / 2
+            : Math.min(24, (usable.width - width) / 2);
+        window.setLocation(center + side * offset, usable.y + (usable.height - height) / 2);
         window.setVisible(true);
     }
 
     public static void main(String[] args)
     {
         SwingUtilities.invokeLater(() -> {
-            SpotterSwingView view = new SpotterSwingView();
-            view.showWindow(-35);
-            view.openPeerView(2).showWindow(35);
+            boolean nearby = args.length == 1 && args[0].equals("--nearby");
+            Map<Integer, MainLogic> sessions = nearby
+                ? SpotterApp.createNearbySessions() : SpotterApp.createSessions();
+            SpotterSwingView view = new SpotterSwingView(sessions, 1,
+                new PropertyChangeSupport(sessions), nearby);
+            String title = nearby ? "Spotter - Gyms within " + SpotterApp.NEARBY_RADIUS_KM
+                + " km (demo distances)" : "Spotter - Gym partners";
+            view.showWindow(-1, title);
+            view.openPeerView(2).showWindow(1, title);
         });                          
     }
 }
