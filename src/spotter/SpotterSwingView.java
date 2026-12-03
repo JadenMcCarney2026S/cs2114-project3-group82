@@ -35,11 +35,13 @@ public class SpotterSwingView extends SpotterView
     private final JList<UserProfile> matches = new JList<>(matchItems);
     private final JTextArea conversation = new JTextArea();
     private final JTextArea workout = new JTextArea();
+    private final JTextArea workoutHistory = new JTextArea();
     private final JTextField exerciseName = new JTextField();
     private final JTextField exerciseSets = new JTextField();
     private final JTextField exerciseReps = new JTextField();
     private final JTextField exerciseWeight = new JTextField();
     private final JButton addExercise = button("Add exercise", "addExercise");
+    private final JButton completeWorkout = button("Complete workout", "completeWorkout");
     private final JTextField message = new JTextField();
     private final JButton send = button("Send", "send");
     private final JComboBox<String> users = new JComboBox<>();
@@ -51,6 +53,7 @@ public class SpotterSwingView extends SpotterView
     private final SpotterController controller;
     private boolean closed;
     private boolean candidateAvailable;
+    private boolean displayingHistory;
 
     public SpotterSwingView()
     {
@@ -208,8 +211,14 @@ public class SpotterSwingView extends SpotterView
         sections.addTab("Discovery", card);
         sections.addTab("Messages", messagesWorkspace);
         sections.addTab("Shared workout", workoutWorkspace);
+        JPanel historyWorkspace = matchWorkspace(workoutHistoryPanel());
+        sections.addTab("Workout history", historyWorkspace);
         sections.addChangeListener(event -> {
-            if (sections.getSelectedComponent() != card)
+            if (sections.getSelectedComponent() == historyWorkspace)
+            {
+                refreshWorkoutHistory();
+            }
+            else if (sections.getSelectedComponent() != card)
             {
                 JPanel workspace = (JPanel)sections.getSelectedComponent();
                 workspace.add(sidebar, BorderLayout.WEST);
@@ -233,6 +242,7 @@ public class SpotterSwingView extends SpotterView
             String selectedUser = (String)users.getSelectedItem();
             controller.handleCommand("user " + selectedUser.substring(selectedUser.lastIndexOf(" / ") + 3));
             controller.displayMatches();
+            refreshWorkoutHistory();
             updateComposer();
         });
         matches.addListSelectionListener(event -> {
@@ -255,6 +265,7 @@ public class SpotterSwingView extends SpotterView
         send.addActionListener(event -> sendMessage());
         message.addActionListener(event -> sendMessage());
         addExercise.addActionListener(event -> addExercise());
+        completeWorkout.addActionListener(event -> completeSelectedWorkout());
         controller.displayNextProfile();
         controller.displayMatches();
         updateComposer();
@@ -310,6 +321,29 @@ public class SpotterSwingView extends SpotterView
         return workspace;
     }
 
+    /**
+     * Builds a history tab independent of the currently selected match.
+     *
+     * @return the history panel
+     */
+    private JPanel workoutHistoryPanel()
+    {
+        workoutHistory.setName("workoutHistory");
+        workoutHistory.setEditable(false);
+        workoutHistory.setBackground(BACKGROUND);
+        workoutHistory.setForeground(INK);
+        workoutHistory.setFont(new Font("SansSerif", Font.PLAIN, 16));
+        workoutHistory.setLineWrap(true);
+        workoutHistory.setWrapStyleWord(true);
+        workoutHistory.setMargin(new Insets(16, 16, 16, 16));
+        workoutHistory.setText("No completed workouts yet.");
+
+        JPanel historyPanel = new JPanel(new BorderLayout());
+        historyPanel.setOpaque(false);
+        historyPanel.add(new JScrollPane(workoutHistory), BorderLayout.CENTER);
+        return historyPanel;
+    }
+
     private JPanel workoutPanel()
     {
         workout.setName("workout");
@@ -331,6 +365,9 @@ public class SpotterSwingView extends SpotterView
         JPanel action = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
         action.setOpaque(false);
         action.add(addExercise);
+        completeWorkout.setPreferredSize(new Dimension(190, 44));
+        action.add(Box.createHorizontalStrut(10));
+        action.add(completeWorkout);
 
         JPanel fields = new JPanel(new GridLayout(0, 1, 0, 8));
         fields.setOpaque(false);
@@ -375,6 +412,42 @@ public class SpotterSwingView extends SpotterView
             updates.firePropertyChange("workout", controller.getCurrentUserId(),
                 selected.getUserId());
         }
+    }
+
+    /**
+     * Records the selected mutual-match routine as a completed session.
+     */
+    private void completeSelectedWorkout()
+    {
+        UserProfile selected = matches.getSelectedValue();
+        if (selected != null && controller.completeWorkout(selected.getUserId()))
+        {
+            refreshWorkoutHistory();
+            updates.firePropertyChange("history", controller.getCurrentUserId(),
+                selected.getUserId());
+        }
+    }
+
+    /**
+     * Displays the active user's history using the controller's output.
+     */
+    private void refreshWorkoutHistory()
+    {
+        if (displayingHistory)
+        {
+            return;
+        }
+        workoutHistory.setText("");
+        displayingHistory = true;
+        try
+        {
+            controller.displayWorkoutHistory();
+        }
+        finally
+        {
+            displayingHistory = false;
+        }
+        workoutHistory.setCaretPosition(0);
     }
 
     private void clearExerciseFields()
@@ -496,6 +569,7 @@ public class SpotterSwingView extends SpotterView
         message.setEnabled(selected);
         send.setEnabled(selected);
         addExercise.setEnabled(selected);
+        completeWorkout.setEnabled(selected);
         for (JTextField field : List.of(exerciseName, exerciseSets, exerciseReps, exerciseWeight))
         {
             field.setEnabled(selected);
@@ -534,6 +608,14 @@ public class SpotterSwingView extends SpotterView
 
     private void refreshPeer(PropertyChangeEvent event)
     {
+        if ("history".equals(event.getPropertyName()))
+        {
+            if (!closed)
+            {
+                refreshWorkoutHistory();
+            }
+            return;
+        }
         if ("workout".equals(event.getPropertyName()))
         {
             UserProfile selected = matches.getSelectedValue();
@@ -723,6 +805,15 @@ public class SpotterSwingView extends SpotterView
     @Override
     public void showInfo(String text)
     {
+        if (displayingHistory)
+        {
+            if (workoutHistory.getDocument().getLength() > 0)
+            {
+                workoutHistory.append("\n");
+            }
+            workoutHistory.append(text);
+            return;
+        }
         status.setForeground(INK);
         status.setText(text);
     }
@@ -890,6 +981,6 @@ public class SpotterSwingView extends SpotterView
             SpotterSwingView view = new SpotterSwingView();
             view.showWindow(-35);
             view.openPeerView(2).showWindow(35);
-        });
+        });                          
     }
 }

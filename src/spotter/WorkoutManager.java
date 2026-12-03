@@ -3,6 +3,8 @@ package spotter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 
 public final class WorkoutManager
 {
@@ -17,6 +19,8 @@ public final class WorkoutManager
     private final MatchManager matches;
     private final Map<Pair, Workout> sharedWorkouts = new HashMap<>();
     private final Map<Integer, Workout> personalWorkouts = new HashMap<>();
+    private final Map<Integer, List<WorkoutSession>> workoutHistory =
+        new HashMap<>();
 
     public WorkoutManager()
     {
@@ -83,4 +87,58 @@ public final class WorkoutManager
     {
         return personalWorkouts.get(userId);
     }
+    
+
+    /**
+     * Saves a completed shared workout for both matched users.
+     *
+     * @param userId
+     *            the current user's ID
+     * @param otherId
+     *            the workout partner's ID
+     * @return true if the workout was completed
+     */
+    public boolean completeWorkout(int userId, int otherId)
+    {
+        if (matches == null || !matches.areMatched(userId, otherId))
+        {
+            return false;
+        }
+
+        List<Workout.Exercise> exercises = getWorkout(userId, otherId);
+
+        if (exercises.isEmpty())
+        {
+            return false;
+        }
+
+        LocalDateTime completedAt = LocalDateTime.now();
+
+        WorkoutSession userSession =
+            new WorkoutSession(completedAt, otherId, exercises);
+        WorkoutSession partnerSession =
+            new WorkoutSession(completedAt, userId, exercises);
+
+        workoutHistory.computeIfAbsent(userId, id -> new ArrayList<>())
+            .add(userSession);
+
+        workoutHistory.computeIfAbsent(otherId, id -> new ArrayList<>())
+            .add(partnerSession);
+
+        return true;
+    }
+
+    /**
+     * Returns the completed workout history for a user.
+     *
+     * @param userId
+     *            the user's ID
+     * @return a copy of the user's workout history
+     */
+    public List<WorkoutSession> getWorkoutHistory(int userId)
+    {
+        return List.copyOf(
+            workoutHistory.getOrDefault(userId, List.of()));
+    }
+
 }

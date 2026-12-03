@@ -126,6 +126,8 @@ public class SpotterView
         showInfo("createworkout <name>  Create a new workout");
         showInfo("addexercise <name>   Add an exercise to your workout");
         showInfo("workout              View your current workout");
+        showInfo("completeworkout <id>  Complete a shared workout");
+        showInfo("history               View completed workout history");
         showInfo("help / quit       Show this menu / exit");
         showInfo("=======================================");
     }

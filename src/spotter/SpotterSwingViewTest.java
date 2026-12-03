@@ -105,7 +105,7 @@ class SpotterSwingViewTest
             SpotterSwingView view = new SpotterSwingView();
             JTabbedPane sections = (JTabbedPane)find(view.getPanel(), "sections");
             assertNotNull(sections);
-            assertEquals(3, sections.getTabCount());
+            assertEquals(4, sections.getTabCount());
             assertEquals("Discovery", sections.getTitleAt(0));
             assertEquals("Messages", sections.getTitleAt(1));
             assertEquals("Shared workout", sections.getTitleAt(2));

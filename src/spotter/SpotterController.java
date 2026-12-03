@@ -169,6 +169,61 @@ public class SpotterController
     {
         view.showSharedWorkout(model.getWorkout(otherUserId));
     }
+    
+    /**
+     * Completes a shared workout with another user.
+     *
+     * @param otherUserId
+     *            the workout partner's ID
+     * @return true if the workout was completed
+     */
+    public boolean completeWorkout(int otherUserId)
+    {
+        boolean completed = model.completeWorkout(otherUserId);
+
+        if (completed)
+        {
+            view.showInfo("Workout completed and saved to history.");
+        }
+        else
+        {
+            view.showError(
+                "Cannot complete workout. Check your match and exercises.");
+        }
+
+        return completed;
+    }
+
+    /**
+     * Displays the current user's completed workout history.
+     */
+    public void displayWorkoutHistory()
+    {
+        List<WorkoutSession> history = model.getWorkoutHistory();
+
+        if (history.isEmpty())
+        {
+            view.showInfo("No completed workouts yet.");
+            return;
+        }
+
+        view.showInfo("Workout History:");
+
+        for (WorkoutSession session : history)
+        {
+            view.showInfo("Completed: " + session.getCompletedAt()
+                + " | Partner ID: " + session.getPartnerId());
+
+            for (Workout.Exercise exercise : session.getExercises())
+            {
+                view.showInfo("- " + exercise.name() + ": "
+                    + exercise.sets() + " sets x "
+                    + exercise.reps() + " reps x "
+                    + exercise.weight() + " lb");
+            }
+        }
+    }
+
 
     public boolean addWorkoutExercise(int otherUserId, String name, String sets,
         String reps, String weight)
@@ -314,6 +369,26 @@ public class SpotterController
                         view.showError("Usage: workout [id]");
                     }
                     break;
+                    
+
+                case "completeworkout":
+                    if (parts.length != 2)
+                    {
+                        view.showError("Usage: completeworkout <id>");
+                        break;
+                    }
+                    completeWorkout(Integer.parseInt(parts[1]));
+                    break;
+
+                case "history":
+                    if (parts.length != 1)
+                    {
+                        view.showError("Usage: history");
+                        break;
+                    }
+                    displayWorkoutHistory();
+                    break;
+
 
                 case "createworkout":
                     if (parts.length < 2)

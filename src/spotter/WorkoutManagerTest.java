@@ -128,4 +128,88 @@ class WorkoutManagerTest
         assertSame(first, manager.getWorkout(1));
         assertSame(second, manager.getWorkout(2));
     }
+    
+
+    @Test
+    void testCompleteWorkoutSavesHistoryForBothUsers()
+    {
+        MatchManager matches = new MatchManager();
+        WorkoutManager manager = new WorkoutManager(matches);
+
+        matches.recordSwipe(1, 2, SwipeAction.RIGHT);
+        matches.recordSwipe(2, 1, SwipeAction.RIGHT);
+
+        assertTrue(manager.addWorkoutExercise(1, 2, "Squat", 3, 10, 100));
+        assertTrue(manager.completeWorkout(1, 2));
+
+        List<WorkoutSession> firstHistory = manager.getWorkoutHistory(1);
+        List<WorkoutSession> secondHistory = manager.getWorkoutHistory(2);
+
+        assertEquals(1, firstHistory.size());
+        assertEquals(1, secondHistory.size());
+
+        assertEquals(2, firstHistory.get(0).getPartnerId());
+        assertEquals(1, secondHistory.get(0).getPartnerId());
+
+        assertEquals(firstHistory.get(0).getCompletedAt(),
+            secondHistory.get(0).getCompletedAt());
+
+        assertEquals(List.of(new Workout.Exercise("Squat", 3, 10, 100)),
+            firstHistory.get(0).getExercises());
+    }
+
+    @Test
+    void testCannotCompleteWorkoutWithoutMatch()
+    {
+        MatchManager matches = new MatchManager();
+        WorkoutManager manager = new WorkoutManager(matches);
+
+        assertFalse(manager.completeWorkout(1, 2));
+
+        matches.recordSwipe(1, 2, SwipeAction.RIGHT);
+
+        assertFalse(manager.completeWorkout(1, 2));
+        assertTrue(manager.getWorkoutHistory(1).isEmpty());
+        assertTrue(manager.getWorkoutHistory(2).isEmpty());
+    }
+
+    @Test
+    void testCannotCompleteEmptyWorkout()
+    {
+        MatchManager matches = new MatchManager();
+        WorkoutManager manager = new WorkoutManager(matches);
+
+        matches.recordSwipe(1, 2, SwipeAction.RIGHT);
+        matches.recordSwipe(2, 1, SwipeAction.RIGHT);
+
+        assertFalse(manager.completeWorkout(1, 2));
+        assertTrue(manager.getWorkoutHistory(1).isEmpty());
+        assertTrue(manager.getWorkoutHistory(2).isEmpty());
+    }
+
+    @Test
+    void testCompletedWorkoutKeepsOriginalExercises()
+    {
+        MatchManager matches = new MatchManager();
+        WorkoutManager manager = new WorkoutManager(matches);
+
+        matches.recordSwipe(1, 2, SwipeAction.RIGHT);
+        matches.recordSwipe(2, 1, SwipeAction.RIGHT);
+
+        manager.addWorkoutExercise(1, 2, "Bench Press", 3, 8, 135);
+
+        assertTrue(manager.completeWorkout(1, 2));
+
+        manager.addWorkoutExercise(1, 2, "Push-up", 3, 12, 0);
+
+        WorkoutSession completed = manager.getWorkoutHistory(1).get(0);
+
+        assertEquals(1, completed.getExercises().size());
+        assertEquals("Bench Press", completed.getExercises().get(0).name());
+        assertEquals(2, manager.getWorkout(1, 2).size());
+
+        assertThrows(UnsupportedOperationException.class,
+            () -> manager.getWorkoutHistory(1).clear());
+    }
+
 }

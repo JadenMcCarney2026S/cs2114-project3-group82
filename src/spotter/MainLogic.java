@@ -177,4 +177,30 @@ public class MainLogic
     {
         return workoutManager.getWorkout(currentUser.getUserId(), otherUserId);
     }
+    
+
+    /**
+     * Completes a shared workout with a matched user.
+     *
+     * @param otherUserId
+     *            the workout partner's ID
+     * @return true if the workout was completed
+     */
+    public boolean completeWorkout(int otherUserId)
+    {
+        return workoutManager.completeWorkout(
+            currentUser.getUserId(), otherUserId);
+    }
+
+    /**
+     * Returns the current user's completed workouts.
+     *
+     * @return completed workout sessions
+     */
+    public List<WorkoutSession> getWorkoutHistory()
+    {
+        return workoutManager.getWorkoutHistory(
+            currentUser.getUserId());
+    }
+
 }
