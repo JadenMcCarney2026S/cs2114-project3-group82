@@ -211,6 +211,41 @@ class SpotterSwingViewTest
     }
 
     @Test
+    void workoutBackAndSaveFeedbackKeepTheCorrectScreenAndPartner() throws Exception
+    {
+        SwingUtilities.invokeAndWait(() -> {
+            Map<Integer, MainLogic> sessions = SpotterApp.createPresentationSessions();
+            SpotterSwingView view = new SpotterSwingView(sessions, 1);
+            try
+            {
+                JPanel panel = view.getPanel();
+                JTabbedPane tabs = (JTabbedPane)find(panel, "sections");
+                ((JButton)find(panel, "openTab1")).doClick(0);
+                ((JList<?>)find(panel, "matches")).setSelectedIndex(0);
+                ((JButton)find(panel, "workoutFromChat")).doClick(0);
+                ((JButton)find(panel, "completeWorkout")).doClick(0);
+                JLabel status = (JLabel)find(panel, "status");
+                assertTrue(status.isVisible());
+                assertEquals("✓ Workout saved to history", status.getText());
+                assertEquals(2, sessions.get(1).getWorkoutHistory().size());
+
+                ((JButton)find(panel, "workoutBack")).doClick(0);
+                assertEquals("Messages", tabs.getTitleAt(tabs.getSelectedIndex()));
+                ((JButton)find(panel, "openTab5")).doClick(0);
+                ((JButton)find(panel, "openTab3")).doClick(0);
+                assertEquals("With Bob", ((JLabel)find(panel, "historyPartner")).getText());
+                assertEquals("Goblet squat", ((JLabel)find(panel, "historyExerciseName")).getText());
+                ((JButton)find(panel, "workoutHistoryBack")).doClick(0);
+                assertEquals("Profile", tabs.getTitleAt(tabs.getSelectedIndex()));
+            }
+            finally
+            {
+                view.close();
+            }
+        });
+    }
+
+    @Test
     void presentationPresetStartsWithChatAndOpensThePartnersRoutine() throws Exception
     {
         SwingUtilities.invokeAndWait(() -> {

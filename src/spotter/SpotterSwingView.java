@@ -21,6 +21,7 @@ public class SpotterSwingView extends SpotterView
 {
     private static final int MESSAGES_TAB = 1;
     private static final int WORKOUT_TAB = 2;
+    private static final int HISTORY_TAB = 3;
     private static final int MATCHES_TAB = 4;
     private static final int PROFILE_TAB = 5;
     private static final int PORTRAIT_WIDTH = 348;
@@ -52,7 +53,7 @@ public class SpotterSwingView extends SpotterView
     private final Map<Integer, JButton> navigation = new java.util.LinkedHashMap<>();
     private final JPanel matchGallery = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 8));
     private final JTextArea workout = new JTextArea();
-    private final JTextArea workoutHistory = new JTextArea();
+    private final SpotterWorkoutHistoryPanel workoutHistory = new SpotterWorkoutHistoryPanel();
     private final JTextField exerciseName = new JTextField();
     private final JTextField exerciseSets = new JTextField();
     private final JTextField exerciseReps = new JTextField();
@@ -73,8 +74,10 @@ public class SpotterSwingView extends SpotterView
     private boolean closed;
     private boolean candidateAvailable;
     private UserProfile candidate;
-    private boolean displayingHistory;
+    private int workoutReturnTab = PROFILE_TAB;
+    private int historyReturnTab = PROFILE_TAB;
     private Timer tabMotion;
+    private Timer saveFeedback;
 
     public SpotterSwingView()
     {
@@ -223,7 +226,7 @@ public class SpotterSwingView extends SpotterView
         conversationHeading.setOpaque(false);
         conversationHeading.add(conversationTitle, BorderLayout.CENTER);
         workoutFromChat.setPreferredSize(new Dimension(140, TOUCH_TARGET));
-        workoutFromChat.addActionListener(event -> sections.setSelectedIndex(WORKOUT_TAB));
+        workoutFromChat.addActionListener(event -> openScreen(WORKOUT_TAB));
         conversationHeading.add(workoutFromChat, BorderLayout.EAST);
         messages.add(conversationHeading, BorderLayout.NORTH);
         messages.add(chatBubbles, BorderLayout.CENTER);
@@ -275,7 +278,7 @@ public class SpotterSwingView extends SpotterView
         workoutLinks.setOpaque(false);
         workoutShortcut = screenButton("Shared workout", WORKOUT_TAB);
         workoutLinks.add(workoutShortcut);
-        workoutLinks.add(screenButton("Workout history", 3));
+        workoutLinks.add(screenButton("Workout history", HISTORY_TAB));
         profileWorkspace.add(profilePage, BorderLayout.CENTER);
         profileWorkspace.add(workoutLinks, BorderLayout.SOUTH);
         sections.addTab("Profile", profileWorkspace);
@@ -554,18 +557,28 @@ public class SpotterSwingView extends SpotterView
     {
         JButton control = button(label, "openTab" + tab);
         control.setPreferredSize(new Dimension(76, TOUCH_TARGET));
-        control.addActionListener(event -> {
-            screenLayout.show(screens, "app");
-            if (sections.getSelectedIndex() == tab)
-            {
-                refreshNavigation();
-            }
-            else
-            {
-                sections.setSelectedIndex(tab);
-            }
-        });
+        control.addActionListener(event -> openScreen(tab));
         return control;
+    }
+
+    private void openScreen(int tab)
+    {
+        screenLayout.show(screens, "app");
+        int current = sections.getSelectedIndex();
+        if (current == tab)
+        {
+            refreshNavigation();
+            return;
+        }
+        if (tab == WORKOUT_TAB)
+        {
+            workoutReturnTab = current;
+        }
+        else if (tab == HISTORY_TAB)
+        {
+            historyReturnTab = current;
+        }
+        sections.setSelectedIndex(tab);
     }
 
     private void refreshNavigation()
@@ -576,7 +589,7 @@ public class SpotterSwingView extends SpotterView
         }
         int selected = sections.getSelectedIndex();
         boolean profileScreen = (profileForm != null && profileForm.isVisible())
-            || selected == WORKOUT_TAB || selected == 3;
+            || selected == WORKOUT_TAB || selected == HISTORY_TAB;
         int activeTab = profileScreen ? PROFILE_TAB : selected;
         navigation.forEach((tab, control) -> {
             boolean active = tab == activeTab;
@@ -663,28 +676,27 @@ public class SpotterSwingView extends SpotterView
         }
     }
 
-    /**
-     * Builds a history tab independent of the currently selected match.
-     *
-     * @return the history panel
-     */
     private JPanel workoutHistoryPanel()
     {
-        workoutHistory.setName("workoutHistory");
-        workoutHistory.setEditable(false);
-        workoutHistory.setBackground(FIELD);
-        workoutHistory.setForeground(INK);
-        workoutHistory.setFont(new Font(FONT, Font.PLAIN, 16));
-        workoutHistory.setLineWrap(true);
-        workoutHistory.setWrapStyleWord(true);
-        workoutHistory.setMargin(new Insets(16, 16, 16, 16));
-        workoutHistory.setText("No completed workouts yet.");
-
         JPanel historyPanel = new JPanel(new BorderLayout(0, 12));
         historyPanel.setOpaque(false);
-        historyPanel.add(screenTitle("Completed workouts"), BorderLayout.NORTH);
-        historyPanel.add(textSurface(workoutHistory), BorderLayout.CENTER);
+        historyPanel.add(workoutHeading(screenTitle("Workout history"),
+            "workoutHistoryBack", () -> sections.setSelectedIndex(historyReturnTab)),
+            BorderLayout.NORTH);
+        historyPanel.add(workoutHistory, BorderLayout.CENTER);
         return historyPanel;
+    }
+
+    private static JPanel workoutHeading(JLabel title, String backName, Runnable goBack)
+    {
+        JPanel heading = new JPanel(new BorderLayout(12, 0));
+        heading.setOpaque(false);
+        JButton back = button("← Back", backName);
+        back.setPreferredSize(new Dimension(84, TOUCH_TARGET));
+        back.addActionListener(event -> goBack.run());
+        heading.add(back, BorderLayout.WEST);
+        heading.add(title, BorderLayout.CENTER);
+        return heading;
     }
 
     private JPanel workoutPanel()
@@ -718,7 +730,8 @@ public class SpotterSwingView extends SpotterView
         fields.add(action);
         JPanel routine = new JPanel(new BorderLayout(0, 16));
         routine.setOpaque(false);
-        routine.add(routineTitle, BorderLayout.NORTH);
+        routine.add(workoutHeading(routineTitle, "workoutBack",
+            () -> sections.setSelectedIndex(workoutReturnTab)), BorderLayout.NORTH);
         routine.add(textSurface(workout), BorderLayout.CENTER);
         routine.add(fields, BorderLayout.SOUTH);
         return routine;
@@ -754,6 +767,7 @@ public class SpotterSwingView extends SpotterView
             clearExerciseFields();
             updates.firePropertyChange("workout", controller.getCurrentUserId(),
                 selected.getUserId());
+            showSaveFeedback("Exercise saved to shared workout");
         }
     }
 
@@ -765,32 +779,18 @@ public class SpotterSwingView extends SpotterView
         UserProfile selected = matches.getSelectedValue();
         if (selected != null && controller.completeWorkout(selected.getUserId()))
         {
-            refreshWorkoutHistory();
             updates.firePropertyChange("history", controller.getCurrentUserId(),
                 selected.getUserId());
+            showSaveFeedback("Workout saved to history");
         }
     }
 
-    /**
-     * Displays the active user's history using the controller's output.
-     */
     private void refreshWorkoutHistory()
     {
-        if (displayingHistory)
-        {
-            return;
-        }
-        workoutHistory.setText("");
-        displayingHistory = true;
-        try
-        {
-            controller.displayWorkoutHistory();
-        }
-        finally
-        {
-            displayingHistory = false;
-        }
-        workoutHistory.setCaretPosition(0);
+        workoutHistory.showSessions(controller.workoutHistory(), partnerId -> {
+            MainLogic partner = sessions.get(partnerId);
+            return partner == null ? "Partner " + partnerId : partner.getCurrentUser().getName();
+        });
     }
 
     private void clearExerciseFields()
@@ -1052,7 +1052,11 @@ public class SpotterSwingView extends SpotterView
         }
         if ("history".equals(event.getPropertyName()))
         {
-            refreshWorkoutHistory();
+            int userId = controller.getCurrentUserId();
+            if (event.getOldValue().equals(userId) || event.getNewValue().equals(userId))
+            {
+                refreshWorkoutHistory();
+            }
             return;
         }
         if ("workout".equals(event.getPropertyName()))
@@ -1308,18 +1312,48 @@ public class SpotterSwingView extends SpotterView
         workout.setText(formatWorkout(exercises));
     }
 
+    private void showSaveFeedback(String text)
+    {
+        showInfo("✓ " + text);
+        status.setOpaque(true);
+        status.setForeground(ACCENT);
+        status.setBorder(new EmptyBorder(8, 12, 8, 12));
+        boolean quietMotion = Boolean.getBoolean("spotter.reduceMotion");
+        status.setBackground(quietMotion ? SELECTED : BACKGROUND);
+        long started = System.nanoTime();
+        saveFeedback = new Timer(quietMotion ? 2200 : 16, event -> {
+            long elapsed = (System.nanoTime() - started) / 1_000_000;
+            if (quietMotion || elapsed >= 2200)
+            {
+                showInfo("");
+            }
+            else
+            {
+                float intensity = Math.min(1f, Math.min(elapsed / 180f, (2200 - elapsed) / 240f));
+                status.setBackground(new Color(
+                    Math.round(BACKGROUND.getRed() + (SELECTED.getRed() - BACKGROUND.getRed()) * intensity),
+                    Math.round(BACKGROUND.getGreen() + (SELECTED.getGreen() - BACKGROUND.getGreen()) * intensity),
+                    Math.round(BACKGROUND.getBlue() + (SELECTED.getBlue() - BACKGROUND.getBlue()) * intensity)));
+            }
+        });
+        saveFeedback.start();
+    }
+
+    private void clearSaveFeedback()
+    {
+        if (saveFeedback != null)
+        {
+            saveFeedback.stop();
+            saveFeedback = null;
+            status.setOpaque(false);
+            status.setBorder(new EmptyBorder(3, 3, 0, 0));
+        }
+    }
+
     @Override
     public void showInfo(String text)
     {
-        if (displayingHistory)
-        {
-            if (workoutHistory.getDocument().getLength() > 0)
-            {
-                workoutHistory.append("\n");
-            }
-            workoutHistory.append(text);
-            return;
-        }
+        clearSaveFeedback();
         status.setForeground(INK);
         status.setText(text);
         status.setVisible(!text.isBlank());
@@ -1328,6 +1362,7 @@ public class SpotterSwingView extends SpotterView
     @Override
     public void showError(String text)
     {
+        clearSaveFeedback();
         status.setForeground(ACCENT);
         status.setText(text);
         status.setVisible(true);
@@ -1347,6 +1382,7 @@ public class SpotterSwingView extends SpotterView
     {
         closed = true;
         card.stopFeedback();
+        clearSaveFeedback();
         if (tabMotion != null)
         {
             tabMotion.stop();
@@ -1407,7 +1443,8 @@ public class SpotterSwingView extends SpotterView
 
     private final class SwipeCard extends Surface
     {
-        private static final long FEEDBACK_NANOS = 300_000_000L;
+        private static final long SWIPE_NANOS = 600_000_000L;
+        private static final long STATIC_FEEDBACK_NANOS = 300_000_000L;
         private final boolean reducedMotion = Boolean.getBoolean("spotter.reduceMotion");
         private final Timer feedback = new Timer(16, event -> advanceFeedback());
         private long started;
@@ -1535,7 +1572,11 @@ public class SpotterSwingView extends SpotterView
         private void advanceFeedback()
         {
             double elapsed = System.nanoTime() - started;
-            long duration = action == null ? 160_000_000L : FEEDBACK_NANOS;
+            long duration = reducedMotion ? STATIC_FEEDBACK_NANOS : SWIPE_NANOS;
+            if (action == null)
+            {
+                duration = 160_000_000L;
+            }
             progress = Math.min(1, elapsed / duration);
             if (progress >= 1)
             {
@@ -1585,7 +1626,7 @@ public class SpotterSwingView extends SpotterView
                 }
 
                 int direction = action == SwipeAction.RIGHT ? 1 : -1;
-                double eased = 1 - Math.pow(1 - progress, 3);
+                double eased = progress * progress * (3 - 2 * progress);
                 if (reducedMotion)
                 {
                     if (outgoing != null)

@@ -193,12 +193,17 @@ public class SpotterController
         return completed;
     }
 
+    List<WorkoutSession> workoutHistory()
+    {
+        return model.getWorkoutHistory();
+    }
+
     /**
      * Displays the current user's completed workout history.
      */
     public void displayWorkoutHistory()
     {
-        List<WorkoutSession> history = model.getWorkoutHistory();
+        List<WorkoutSession> history = workoutHistory();
 
         if (history.isEmpty())
         {
