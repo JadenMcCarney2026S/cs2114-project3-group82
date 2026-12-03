@@ -61,6 +61,7 @@ public class SpotterSwingView extends SpotterView
     private final JButton completeWorkout = button("Complete workout", "completeWorkout");
     private final JTextField message = new JTextField();
     private final JButton send = button("Send", "send");
+    private final JButton workoutFromChat = button("Shared workout", "workoutFromChat");
     private final JComboBox<String> users = new JComboBox<>();
     private final Map<Integer, MainLogic> sessions;
     private final PropertyChangeSupport updates;
@@ -188,16 +189,8 @@ public class SpotterSwingView extends SpotterView
         like.setFont(new Font(FONT, Font.BOLD, 31));
         pass.setPreferredSize(new Dimension(56, 56));
         like.setPreferredSize(new Dimension(56, 56));
-        JButton superLike = button("", "superLike");
-        superLike.setIcon(new LineIcon("star"));
-        superLike.setDisabledIcon(new LineIcon("star"));
-        superLike.setToolTipText("Super Like is unavailable in this demo");
-        superLike.getAccessibleContext().setAccessibleName("Super Like unavailable");
-        superLike.setPreferredSize(new Dimension(56, 56));
-        superLike.setEnabled(false);
-        actions.add(pass);
-        actions.add(like);
-        actions.add(superLike);
+        actions.add(labeledSwipe(pass, "Pass"));
+        actions.add(labeledSwipe(like, "Like"));
         card.add(actions, BorderLayout.SOUTH);
         card.installDrag(avatar);
 
@@ -226,7 +219,13 @@ public class SpotterSwingView extends SpotterView
         compose.add(send, BorderLayout.EAST);
         JPanel messages = new JPanel(new BorderLayout(0, 10));
         messages.setOpaque(false);
-        messages.add(conversationTitle, BorderLayout.NORTH);
+        JPanel conversationHeading = new JPanel(new BorderLayout(8, 0));
+        conversationHeading.setOpaque(false);
+        conversationHeading.add(conversationTitle, BorderLayout.CENTER);
+        workoutFromChat.setPreferredSize(new Dimension(140, TOUCH_TARGET));
+        workoutFromChat.addActionListener(event -> sections.setSelectedIndex(WORKOUT_TAB));
+        conversationHeading.add(workoutFromChat, BorderLayout.EAST);
+        messages.add(conversationHeading, BorderLayout.NORTH);
         messages.add(chatBubbles, BorderLayout.CENTER);
         messages.add(compose, BorderLayout.SOUTH);
 
@@ -456,9 +455,6 @@ public class SpotterSwingView extends SpotterView
                     path.curveTo(15, -1, 25, 7, 10, 17);
                     line.draw(path);
                 }
-                case "star" -> line.drawPolygon(
-                    new int[] {10, 12, 18, 14, 15, 10, 5, 6, 2, 8},
-                    new int[] {2, 8, 8, 12, 18, 15, 18, 12, 8, 8}, 10);
                 case "chat" -> {
                     line.drawRoundRect(3, 3, 14, 11, 5, 5);
                     path.moveTo(7, 14);
@@ -532,6 +528,18 @@ public class SpotterSwingView extends SpotterView
         matches.setBorder(BorderFactory.createLineBorder(LINE));
         sidebar.add(matches, BorderLayout.CENTER);
         return sidebar;
+    }
+
+    private static JPanel labeledSwipe(JButton button, String title)
+    {
+        JPanel action = new JPanel(new BorderLayout(0, 4));
+        action.setOpaque(false);
+        JLabel caption = new JLabel(title, SwingConstants.CENTER);
+        caption.setForeground(MUTED);
+        caption.setFont(new Font(FONT, Font.PLAIN, 12));
+        action.add(button, BorderLayout.CENTER);
+        action.add(caption, BorderLayout.SOUTH);
+        return action;
     }
 
     private static JPanel matchWorkspace(JComponent content)
@@ -942,6 +950,7 @@ public class SpotterSwingView extends SpotterView
         routineTitle.setText(selected ? "Routine with " + partner.getName() : "Shared workout");
         message.setEnabled(selected);
         send.setEnabled(selected);
+        workoutFromChat.setVisible(selected);
         addExercise.setEnabled(selected);
         completeWorkout.setEnabled(selected);
         for (JTextField field : List.of(exerciseName, exerciseSets, exerciseReps, exerciseWeight))
@@ -1669,15 +1678,21 @@ public class SpotterSwingView extends SpotterView
     public static void main(String[] args)
     {
         SwingUtilities.invokeLater(() -> {
-            boolean nearby = args.length == 1 && args[0].equals("--nearby");
-            Map<Integer, MainLogic> sessions = nearby
-                ? SpotterApp.createNearbySessions() : SpotterApp.createSessions();
+            boolean presentation = args.length == 1 && args[0].equals("--demo-ready");
+            boolean nearby = presentation || (args.length == 1 && args[0].equals("--nearby"));
+            Map<Integer, MainLogic> sessions = presentation ? SpotterApp.createPresentationSessions()
+                : SpotterApp.createDesktopSessions(nearby);
             SpotterSwingView view = new SpotterSwingView(sessions, 1,
                 new PropertyChangeSupport(sessions), nearby);
             String title = nearby ? "Spotter - Gyms within " + SpotterApp.NEARBY_RADIUS_KM
                 + " km (demo distances)" : "Spotter - Gym partners";
+            SpotterSwingView peer = view.openPeerView(2);
+            if (presentation)
+            {
+                peer.openConversation(sessions.get(1).getCurrentUser());
+            }
             view.showWindow(-1, title);
-            view.openPeerView(2).showWindow(1, title);
+            peer.showWindow(1, title);
         });                          
     }
 }

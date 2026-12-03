@@ -191,13 +191,12 @@ match, enter an exercise
 name, sets, repetitions, and weight in pounds, then choose **Add exercise**.
 Both participants can read the routine. Enter 0 lb for bodyweight exercises.
 Pass and Like disable when a queue is exhausted. The dropdown is demo identity
-switching, not authentication. The four fixed demo profiles use user-supplied sample photos: Alice and Carol
-use the two female portraits; Bob and Dave use two male portraits. These are
-fictional demo assignments, not claims about the people pictured. New profiles
-without a photo use their initial.
+switching, not authentication. The Swing launcher includes seven fictional
+demo profiles with sample photos: Alice, Bob, Carol, Dave, Eli, Noah, and Leo.
+New profiles without a photo use their initial.
 
-SpotterApp.createSessions is shared by console and desktop launchers; each new
-launch starts fresh in-memory state. The original console remains available.
+Each launch starts fresh in-memory state. The console demo uses its original
+four profiles.
 
 For the Swing distance demo, run:
 
@@ -205,11 +204,23 @@ For the Swing distance demo, run:
 java -cp "$CONSOLE_OUT" spotter.SpotterSwingView --nearby
 ```
 
-In Alice's Discovery window, Bob and Carol appear in order. Pass both to
-reach the empty queue. Dave also likes Running, but his sample gym is outside
-the 2 km radius. To demonstrate a mutual match, start a fresh demo and have
+In Alice's Discovery window, Bob, Carol, Eli, Noah, and Leo appear in order.
+Dave also likes Running, but his sample gym is outside the 2 km radius. To demonstrate a mutual match, start a fresh demo and have
 Alice and Bob like each other. The four demo gyms use illustrative coordinates.
 In this mode, new demo profiles choose from those four gyms.
+
+For a presentation with example data ready to show, use:
+
+```sh
+java -cp "$CONSOLE_OUT" spotter.SpotterSwingView --demo-ready
+```
+
+Alice opens on Discovery with the 2 km filter, and Bob opens in their example
+conversation. Use **Shared workout** from that conversation to show or edit the
+two-exercise routine. One completed session appears under **Profile** →
+**Workout history**. To show a new mutual match, keep Alice on Carol's card
+and switch the other window’s account dropdown to **Carol / 3**. Then tap **Like** in both windows.
+Use **+ Profile** to demonstrate profile creation and photo selection.
 
 ### Run Spotter on an Android emulator
 

@@ -1,5 +1,6 @@
 package spotter;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,17 +61,62 @@ public class SpotterApp
 
     static Map<Integer, MainLogic> createSessions()
     {
-        return createSessions(false);
+        return createSessions(false, List.of());
     }
 
     static Map<Integer, MainLogic> createNearbySessions()
     {
-        return createSessions(true);
+        return createSessions(true, List.of());
     }
 
-    private static Map<Integer, MainLogic> createSessions(boolean nearby)
+    static Map<Integer, MainLogic> createDesktopSessions(boolean nearby)
     {
-        List<UserProfile> users = List.of(
+        return createSessions(nearby, List.of(
+            new UserProfile(5, "Eli", 22, Map.of("Running", "Intermediate",
+                "Strength training", "Advanced"), "Build strength", "McComas Hall",
+                "Afternoon", "Looking for a lifting partner and an occasional easy run.",
+                demoPhoto("demo-eli.jpg")),
+            new UserProfile(6, "Noah", 24, Map.of("Running", "Beginner",
+                "Strength training", "Intermediate"), "Train consistently",
+                "War Memorial Hall", "Evening", "Happy to alternate cardio and lifting days.",
+                demoPhoto("demo-noah.jpg")),
+            new UserProfile(7, "Leo", 21, Map.of("Running", "Intermediate",
+                "Cycling", "Beginner"), "Build endurance", "McComas Hall",
+                "Morning", "Up for a steady pace and a workout before class.",
+                demoPhoto("demo-leo.jpg"))));
+    }
+
+    static Map<Integer, MainLogic> createPresentationSessions()
+    {
+        Map<Integer, MainLogic> sessions = createDesktopSessions(true);
+        MainLogic alice = sessions.get(1);
+        MainLogic bob = sessions.get(2);
+        alice.swipeCurrentProfile(SwipeAction.RIGHT);
+        bob.swipeCurrentProfile(SwipeAction.RIGHT);
+        bob.sendMessage(1, "Meet at War Memorial before our run?");
+        alice.sendMessage(2, "Sounds good. I added two exercises to our routine.");
+        alice.addWorkoutExercise(2, "Goblet squat", 3, 10, 25);
+        alice.addWorkoutExercise(2, "Push-up", 3, 12, 0);
+        alice.completeWorkout(2);
+        return sessions;
+    }
+
+    private static byte[] demoPhoto(String file)
+    {
+        try (var photo = SpotterApp.class.getResourceAsStream("photos/" + file))
+        {
+            return photo == null ? null : photo.readAllBytes();
+        }
+        catch (java.io.IOException error)
+        {
+            throw new java.io.UncheckedIOException("Cannot load demo photo " + file, error);
+        }
+    }
+
+    private static Map<Integer, MainLogic> createSessions(boolean nearby,
+        List<UserProfile> extraProfiles)
+    {
+        List<UserProfile> users = new ArrayList<>(List.of(
             new UserProfile(1, "Alice", 20, Map.of("Running", "Beginner"),
                 "Build endurance", "McComas Hall", "Morning", "Looking for a steady workout partner."),
             new UserProfile(2, "Bob", 21, Map.of("Running", "Intermediate"),
@@ -78,7 +124,8 @@ public class SpotterApp
             new UserProfile(3, "Carol", 22, Map.of("Swimming", "Beginner", "Running", "Beginner"),
                 "Improve technique", "Blacksburg Aquatic Center", "Afternoon", "Learning one lap at a time."),
             new UserProfile(4, "Dave", 23, Map.of("Running", "Beginner"),
-                "Stay consistent", "Blacksburg Health & Fitness at The Weight Club", "Weekend", "Always up for a relaxed run."));
+                "Stay consistent", "Blacksburg Health & Fitness at The Weight Club", "Weekend", "Always up for a relaxed run.")));
+        users.addAll(extraProfiles);
         MatchManager matches = new MatchManager();
         ChatManager chat = new ChatManager(matches);
         WorkoutManager workouts = new WorkoutManager(matches);

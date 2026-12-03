@@ -211,6 +211,46 @@ class SpotterSwingViewTest
     }
 
     @Test
+    void presentationPresetStartsWithChatAndOpensThePartnersRoutine() throws Exception
+    {
+        SwingUtilities.invokeAndWait(() -> {
+            Map<Integer, MainLogic> sessions = SpotterApp.createPresentationSessions();
+            SpotterSwingView alice = new SpotterSwingView(sessions, 1);
+            try
+            {
+                assertEquals("Carol", sessions.get(1).getNextProfile().getName());
+                JPanel panel = alice.getPanel();
+                ((JButton)find(panel, "openTab1")).doClick(0);
+                ((JList<?>)find(panel, "matches")).setSelectedIndex(0);
+                assertTrue(((JTextArea)find(panel, "conversation")).getText().contains("War Memorial"));
+                ((JButton)find(panel, "workoutFromChat")).doClick(0);
+                assertEquals(2, ((JTabbedPane)find(panel, "sections")).getSelectedIndex());
+                assertTrue(((JTextArea)find(panel, "workout")).getText().contains("Goblet squat"));
+            }
+            finally
+            {
+                alice.close();
+            }
+        });
+    }
+
+    @Test
+    void desktopDistanceDemoAddsThreePhotographedPartners()
+    {
+        Map<Integer, MainLogic> sessions = SpotterApp.createDesktopSessions(true);
+        assertEquals(7, sessions.size());
+        MainLogic alice = sessions.get(1);
+        for (int id : new int[] {2, 3, 5, 6, 7})
+        {
+            UserProfile candidate = alice.getNextProfile();
+            assertEquals(id, candidate.getUserId());
+            assertNotNull(SpotterProfilePhoto.icon(candidate));
+            alice.swipeCurrentProfile(SwipeAction.LEFT);
+        }
+        assertNull(alice.getNextProfile());
+    }
+
+    @Test
     void nearbyDemoShowsCandidatesInOrderAndSkipsTheDistantGym()
         throws Exception
     {
